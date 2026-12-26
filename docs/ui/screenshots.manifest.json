@@ -1,0 +1,48 @@
+{
+  "total_count": 6,
+  "captured_count": 6,
+  "shots": [
+    {
+      "id": "fleet-desktop",
+      "route": "/",
+      "viewport": "1280x800",
+      "img": "screenshots/fleet-desktop.png",
+      "captured": true
+    },
+    {
+      "id": "fleet-mobile",
+      "route": "/",
+      "viewport": "375x812",
+      "img": "screenshots/fleet-mobile.png",
+      "captured": true
+    },
+    {
+      "id": "kb-desktop",
+      "route": "/spec/",
+      "viewport": "1280x800",
+      "img": "screenshots/kb-desktop.png",
+      "captured": true
+    },
+    {
+      "id": "kb-mobile",
+      "route": "/spec/",
+      "viewport": "375x812",
+      "img": "screenshots/kb-mobile.png",
+      "captured": true
+    },
+    {
+      "id": "setup-desktop",
+      "route": "/setup",
+      "viewport": "1280x800",
+      "img": "screenshots/setup-desktop.png",
+      "captured": true
+    },
+    {
+      "id": "setup-mobile",
+      "route": "/setup",
+      "viewport": "375x812",
+      "img": "screenshots/setup-mobile.png",
+      "captured": true
+    }
+  ]
+}

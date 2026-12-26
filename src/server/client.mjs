@@ -1,0 +1,536 @@
+export const KB_CLIENT_JS = `(() => {
+  const root = document.querySelector("[data-kb-root]");
+  if (!root) return;
+  const content = root.querySelector("[data-kb-content]");
+  const list = root.querySelector("[data-kb-comments-list]");
+  const docPath = root.dataset.docPath || "README.md";
+  const basePath = (root.dataset.basePath || "").replace(/\\/+$/, "");
+  const listUrl = basePath + "/comments.json";
+  const postUrl = basePath + "/comments";
+  const filterInput = root.querySelector("[data-kb-filter]");
+  const pageNoteBtn = root.querySelector("[data-kb-page-note]");
+
+  let selectionSnap = null;
+  let addBtn = null;
+  let composerEl = null;
+  let selTimer = null;
+
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function updateSidebarBadge(delta) {
+    const active = root.querySelector(".kb__link.is-current");
+    if (!active) return;
+    let badge = active.querySelector(".kb__badge");
+    const cur = badge ? Number(badge.textContent) || 0 : 0;
+    const next = Math.max(0, cur + delta);
+    if (next === 0) {
+      if (badge) badge.remove();
+    } else {
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "kb__badge";
+        active.appendChild(badge);
+      }
+      badge.textContent = String(next);
+    }
+  }
+
+  async function loadComments() {
+    try {
+      const url = new URL(listUrl, location.origin);
+      url.searchParams.set("path", docPath);
+      const res = await fetch(url, { headers: { Accept: "application/json" } });
+      if (!res.ok) return;
+      const comments = await res.json();
+      renderComments(Array.isArray(comments) ? comments : []);
+    } catch { /* leave empty state */ }
+  }
+
+  function renderComments(comments) {
+    if (content) {
+      content.querySelectorAll("mark.kb-hl").forEach(m => m.replaceWith(...m.childNodes));
+    }
+    if (!list) return;
+    if (!comments.length) {
+      list.innerHTML = '<p class="kb__comments-empty">No comments on this page yet.</p>';
+      return;
+    }
+    const openCount = comments.filter(c => c.status === "open").length;
+    const headCount = root.querySelector("[data-kb-open-count]");
+    if (headCount) headCount.textContent = String(openCount);
+    list.replaceChildren(...comments.map(c => buildCard(c)));
+    if (content) {
+      comments.forEach(c => {
+        if (c.quote && c.status === "open") highlightQuote(content, c.quote, c.id);
+      });
+    }
+  }
+
+  function buildCard(c) {
+    const el = document.createElement("div");
+    el.className = "kb__comment kb__comment--" + (c.status === "resolved" ? "resolved" : "open");
+    el.dataset.id = c.id || "";
+    const when = c.created_at ? new Date(c.created_at).toLocaleString() : "";
+    const statusLabel = c.status === "resolved" ? "✓ resolved" : (c.heading ? "§ " + c.heading : "open");
+    const quoteHtml = c.quote ? '<blockquote class="kb__comment-quote"></blockquote>' : "";
+    const actionLabel = c.status === "resolved" ? "Reopen" : "Resolve";
+    const nextAction = c.status === "resolved" ? "reopen" : "resolve";
+    el.innerHTML =
+      quoteHtml +
+      '<p class="kb__comment-body"></p>' +
+      '<div class="kb__comment-meta"><span>' + esc(statusLabel) + '</span><span>' + esc(when) + '</span></div>' +
+      '<div class="kb__comment-actions">' +
+      '<button type="button" class="btn btn--sm btn--ghost" data-action="' + nextAction + '">' + actionLabel + "</button>" +
+      (c.quote && c.status === "open" ? '<button type="button" class="btn btn--sm btn--ghost" data-action="jump">Highlight</button>' : "") +
+      "</div>";
+    if (c.quote) el.querySelector(".kb__comment-quote").textContent = c.quote;
+    el.querySelector(".kb__comment-body").textContent = c.body || "";
+
+    const actionBtn = el.querySelector('[data-action="' + nextAction + '"]');
+    if (actionBtn) {
+      actionBtn.addEventListener("click", async e => {
+        e.stopPropagation();
+        const url = basePath + "/comments/" + encodeURIComponent(c.id) + "/" + nextAction;
+        const res = await fetch(url, { method: "POST", headers: { Accept: "application/json" } });
+        if (!res.ok) return;
+        updateSidebarBadge(nextAction === "resolve" ? -1 : 1);
+        loadComments();
+      });
+    }
+    const jumpBtn = el.querySelector('[data-action="jump"]');
+    if (jumpBtn) {
+      jumpBtn.addEventListener("click", e => {
+        e.stopPropagation();
+        scrollToMark(c.id);
+      });
+    }
+    el.addEventListener("click", () => scrollToMark(c.id));
+    return el;
+  }
+
+  function scrollToMark(id) {
+    if (!content || !id) return;
+    const mark = content.querySelector('mark.kb-hl[data-id="' + CSS.escape(id) + '"]');
+    if (!mark) return;
+    mark.scrollIntoView({ behavior: "smooth", block: "center" });
+    mark.classList.add("kb-hl--flash");
+    setTimeout(() => mark.classList.remove("kb-hl--flash"), 1200);
+  }
+
+  function hasSelectionInside() {
+    if (!content) return false;
+    const s = getSelection();
+    if (!s || s.isCollapsed || !s.rangeCount) return false;
+    const r = s.getRangeAt(0);
+    return content.contains(r.commonAncestorContainer) && s.toString().trim().length > 0;
+  }
+
+  function nearestHeading(node) {
+    if (!content) return { anchor: null, heading: null };
+    const heads = [...content.querySelectorAll("h1[id], h2[id], h3[id], h4[id]")];
+    let best = null;
+    for (const h of heads) {
+      if (h === node || h.contains(node) || (h.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+        best = h;
+      } else {
+        break;
+      }
+    }
+    return best ? { anchor: best.id, heading: best.textContent.trim() } : { anchor: null, heading: null };
+  }
+
+  function onSelect() {
+    if (!hasSelectionInside()) return hideButton();
+    const sel = getSelection();
+    const range = sel.getRangeAt(0);
+    const info = nearestHeading(range.startContainer);
+    selectionSnap = {
+      quote: sel.toString().trim(),
+      anchor: info.anchor,
+      heading: info.heading,
+      rect: range.getBoundingClientRect(),
+    };
+    showButton(selectionSnap.rect);
+  }
+
+  function showButton(rect) {
+    if (!addBtn) {
+      addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "kb__add";
+      addBtn.textContent = "💬 Comment";
+      addBtn.addEventListener("mousedown", e => e.preventDefault());
+      addBtn.addEventListener("click", () => openComposer(selectionSnap, false));
+      document.body.appendChild(addBtn);
+    }
+    const cx = Math.min(Math.max(rect.left + rect.width / 2, 64), innerWidth - 64);
+    const top = rect.top > 52 ? rect.top - 44 : rect.bottom + 8;
+    addBtn.style.top = (scrollY + top) + "px";
+    addBtn.style.left = (scrollX + cx) + "px";
+    addBtn.hidden = false;
+  }
+
+  function hideButton() {
+    if (addBtn) addBtn.hidden = true;
+  }
+
+  function closeComposer() {
+    if (composerEl) {
+      composerEl.remove();
+      composerEl = null;
+    }
+    selectionSnap = null;
+    try { getSelection()?.removeAllRanges(); } catch {}
+  }
+
+  function openComposer(snap, inlineMode) {
+    hideButton();
+    if (composerEl) composerEl.remove();
+    const quote = snap?.quote || "";
+    const anchor = snap?.anchor || null;
+    const heading = snap?.heading || null;
+    const box = composerEl = document.createElement("form");
+    box.className = "kb__composer" + (inlineMode ? " kb__composer--inline" : "");
+    const quoteBlock = quote ? '<blockquote class="kb__composer-quote"></blockquote>' : "";
+    box.innerHTML =
+      quoteBlock +
+      '<label class="sr-only" for="kb-composer-input">Comment text</label>' +
+      '<textarea id="kb-composer-input" class="textarea" rows="3" placeholder="Leave a note for AI agents or reviewers..."></textarea>' +
+      '<div class="kb__composer-row">' +
+      '<span class="kb__composer-ctx">' + (heading ? "§ " + esc(heading) : "Whole page") + "</span>" +
+      '<span><button type="button" class="btn btn--sm btn--ghost" data-cancel>Cancel</button> ' +
+      '<button type="submit" class="btn btn--sm btn--primary">Comment</button></span>' +
+      "</div>";
+    if (quote) {
+      box.querySelector(".kb__composer-quote").textContent = quote.length > 220 ? quote.slice(0, 220) + "…" : quote;
+    }
+    if (inlineMode && list) {
+      list.parentNode.insertBefore(box, list);
+    } else if (snap?.rect) {
+      box.style.top = (scrollY + snap.rect.bottom + 8) + "px";
+      box.style.left = (scrollX + Math.max(12, Math.min(snap.rect.left, innerWidth - 332))) + "px";
+      document.body.appendChild(box);
+    }
+    const text = box.querySelector("textarea");
+    text.focus();
+    box.querySelector("[data-cancel]").addEventListener("click", closeComposer);
+    box.addEventListener("submit", async e => {
+      e.preventDefault();
+      const body = text.value.trim();
+      if (!body) return;
+      const res = await fetch(postUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ path: docPath, quote: quote || null, anchor, heading, body }),
+      });
+      if (!res.ok) {
+        alert("Could not save comment.");
+        return;
+      }
+      closeComposer();
+      updateSidebarBadge(1);
+      loadComments();
+    });
+    box.addEventListener("keydown", e => {
+      if (e.key === "Escape") closeComposer();
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        box.requestSubmit();
+      }
+    });
+  }
+
+  function highlightQuote(container, quote, id) {
+    const needle = String(quote || "").replace(/\\s+/g, " ").trim();
+    if (!needle) return false;
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) nodes.push(n);
+    let orig = "";
+    const spans = nodes.map(node => {
+      const start = orig.length;
+      orig += node.nodeValue || "";
+      return { node, start, end: orig.length };
+    });
+    let norm = "";
+    let prevWs = false;
+    const map = [];
+    for (let i = 0; i < orig.length; i++) {
+      if (/\\s/.test(orig[i])) {
+        if (prevWs) continue;
+        norm += " ";
+        map.push(i);
+        prevWs = true;
+      } else {
+        norm += orig[i];
+        map.push(i);
+        prevWs = false;
+      }
+    }
+    const k = norm.indexOf(needle);
+    if (k < 0) return false;
+    const from = map[k];
+    const to = map[k + needle.length - 1] + 1;
+    for (const s of spans) {
+      const a = Math.max(from, s.start);
+      const b = Math.min(to, s.end);
+      if (b <= a) continue;
+      const r = document.createRange();
+      r.setStart(s.node, a - s.start);
+      r.setEnd(s.node, b - s.start);
+      const mark = document.createElement("mark");
+      mark.className = "kb-hl";
+      mark.dataset.id = id;
+      try { r.surroundContents(mark); } catch { /* skip overlapping range */ }
+    }
+    return true;
+  }
+
+  if (content) {
+    content.addEventListener("mouseup", onSelect);
+    content.addEventListener("keyup", onSelect);
+  }
+  document.addEventListener("selectionchange", () => {
+    if (!hasSelectionInside()) return hideButton();
+    clearTimeout(selTimer);
+    selTimer = setTimeout(onSelect, 220);
+  });
+
+  if (pageNoteBtn) {
+    pageNoteBtn.addEventListener("click", () => openComposer({ quote: "", anchor: null, heading: null }, true));
+  }
+
+  if (filterInput) {
+    filterInput.addEventListener("input", () => {
+      const q = filterInput.value.trim().toLowerCase();
+      const items = root.querySelectorAll(".kb__nav-item");
+      items.forEach(item => {
+        const text = (item.textContent || "").toLowerCase();
+        const match = !q || text.includes(q);
+        item.hidden = !match;
+      });
+      if (q) {
+        root.querySelectorAll("details.kb__dir, details.kb__dgroup").forEach(d => {
+          const hasMatch = d.querySelector(".kb__nav-item:not([hidden])");
+          if (hasMatch) d.open = true;
+        });
+      }
+    });
+  }
+
+  loadComments();
+})();
+`
+
+export const SETUP_CLIENT_JS = `(() => {
+  const app = document.querySelector("[data-setup-app]");
+  if (!app) return;
+
+  const tabOnboard = document.getElementById("tab-onboard");
+  const tabNew = document.getElementById("tab-new");
+  const repoPanel = document.getElementById("panel-discover");
+  const newPathField = document.getElementById("field-parent-dir");
+  const repoListEl = document.getElementById("repo-list");
+  const inspectBox = document.getElementById("inspect-summary");
+  const form = document.getElementById("setup-form");
+  const resultEl = document.getElementById("setup-result");
+
+  const modeInput = document.getElementById("setup-mode");
+  const dirInput = document.getElementById("setup-dir");
+  const slugInput = document.getElementById("setup-slug");
+  const nameInput = document.getElementById("setup-name");
+  const descInput = document.getElementById("setup-desc");
+  const ownershipInput = document.getElementById("setup-ownership");
+  const parentDirSelect = document.getElementById("setup-parent-dir");
+  const toolChecks = [...document.querySelectorAll('input[name="tool"]')];
+
+  let mode = "onboard";
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function setMode(nextMode) {
+    mode = nextMode;
+    modeInput.value = nextMode;
+    tabOnboard.classList.toggle("is-active", nextMode === "onboard");
+    tabOnboard.setAttribute("aria-selected", String(nextMode === "onboard"));
+    tabNew.classList.toggle("is-active", nextMode === "new");
+    tabNew.setAttribute("aria-selected", String(nextMode === "new"));
+    repoPanel.hidden = nextMode !== "onboard";
+    newPathField.hidden = nextMode !== "new";
+    if (nextMode === "new") {
+      inspectBox.innerHTML = '<p class="kb__comments-empty">Creates a new git repo under the selected root with starter KB docs, agent guides, hooks, and personal tool submodules.</p>';
+      applyToolDefaults(ownershipInput.value);
+    }
+  }
+
+  function applyToolDefaults(ownership) {
+    for (const cb of toolChecks) {
+      if (cb.value === "spec") {
+        cb.checked = true;
+      } else {
+        cb.checked = ownership !== "hackclub";
+      }
+    }
+  }
+
+  tabOnboard.addEventListener("click", () => setMode("onboard"));
+  tabNew.addEventListener("click", () => setMode("new"));
+  ownershipInput.addEventListener("change", () => applyToolDefaults(ownershipInput.value));
+
+  async function loadRepos() {
+    try {
+      const res = await fetch("/setup/discover", { headers: { Accept: "application/json" } });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      const repos = Array.isArray(data.repos) ? data.repos : [];
+      if (!repos.length) {
+        repoListEl.innerHTML = '<p class="empty-state">No git repositories discovered in configured scan directories.</p>';
+        return;
+      }
+      repoListEl.replaceChildren(...repos.map(r => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "repo-item";
+        btn.innerHTML =
+          '<div class="repo-item__top"><span>' + esc(r.name) + '</span>' +
+          '<span class="pill ' + (r.ownership === "hackclub" ? "pill--custom" : "pill--info") + '">' + esc(r.ownership) + '</span></div>' +
+          '<div class="repo-item__meta">' +
+          '<span>stack: ' + esc(r.stack) + '</span>' +
+          '<span>docs: ' + esc(r.docsCount) + '</span>' +
+          '<span>ai guides: ' + esc(r.aiGuidesCount) + '</span>' +
+          (r.registered ? '<span class="pill pill--ok">registered</span>' : "") +
+          "</div>";
+        btn.addEventListener("click", () => {
+          repoListEl.querySelectorAll(".repo-item").forEach(el => el.classList.remove("is-selected"));
+          btn.classList.add("is-selected");
+          inspectRepo(r.repoRoot);
+        });
+        return btn;
+      }));
+    } catch {
+      repoListEl.innerHTML = '<p class="empty-state">Could not discover repositories.</p>';
+    }
+  }
+
+  async function inspectRepo(repoRoot) {
+    dirInput.value = repoRoot;
+    inspectBox.innerHTML = '<p class="kb__comments-empty">Inspecting repository...</p>';
+    try {
+      const url = new URL("/setup/inspect", location.origin);
+      url.searchParams.set("dir", repoRoot);
+      const res = await fetch(url, { headers: { Accept: "application/json" } });
+      const data = await res.json();
+      if (!res.ok) {
+        inspectBox.innerHTML = '<p class="pill pill--bad">' + esc(data.error || "Inspect failed") + "</p>";
+        return;
+      }
+      slugInput.value = data.slug || "";
+      nameInput.value = data.name || "";
+      ownershipInput.value = data.ownership || "personal";
+      applyToolDefaults(data.ownership || "personal");
+      const guides = (data.context?.aiGuides || []).map(g => "<li><code>" + esc(g.path) + "</code></li>").join("") || "<li>None found</li>";
+      const rootMd = (data.context?.rootMarkdown || []).slice(0, 8).map(f => "<li><code>" + esc(f.path) + "</code></li>").join("") || "<li>None found</li>";
+      inspectBox.innerHTML =
+        '<div class="meta-row">' +
+        '<span class="pill pill--info">stack: ' + esc(data.stack?.primary || "static") + '</span>' +
+        '<span class="pill ' + (data.ownership === "hackclub" ? "pill--custom" : "pill--ok") + '">' + esc(data.ownership) + '</span>' +
+        '<span class="pill">docs: ' + esc((data.context?.docsFiles || []).length) + '</span>' +
+        "</div>" +
+        "<h3>Recommended /~/spec/ Adapter</h3>" +
+        '<pre class="code-block">' + esc(data.stack?.snippet || "") + "</pre>" +
+        "<h3>Discovered AI Guides</h3><ul>" + guides + "</ul>" +
+        "<h3>Discovered Root Markdown</h3><ul>" + rootMd + "</ul>";
+    } catch {
+      inspectBox.innerHTML = '<p class="pill pill--bad">Inspect request failed.</p>';
+    }
+  }
+
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const tools = toolChecks.filter(cb => cb.checked).map(cb => cb.value);
+    const slug = slugInput.value.trim().toLowerCase();
+    if (!slug) {
+      resultEl.innerHTML = '<div class="result-box result-box--bad">Please enter a project slug.</div>';
+      return;
+    }
+    const payload = {
+      create: mode === "new",
+      dir: mode === "new" ? (parentDirSelect.value.replace(/\\/+$/, "") + "/" + slug) : dirInput.value.trim(),
+      slug,
+      name: nameInput.value.trim() || slug,
+      description: descInput.value.trim(),
+      ownership: ownershipInput.value,
+      tools,
+      installSubmodules: document.getElementById("opt-submodules").checked,
+      installHooks: document.getElementById("opt-hooks").checked,
+      register: true,
+    };
+    resultEl.innerHTML = '<div class="panel">Running onboarding...</div>';
+    try {
+      const res = await fetch("/setup/onboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        resultEl.innerHTML = '<div class="result-box result-box--bad">' + esc(data.error || "Onboarding failed") + "</div>";
+        return;
+      }
+      const warnHtml = (data.warnings || []).length
+        ? "<h3>Warnings</h3><ul>" + data.warnings.map(w => "<li>" + esc(w) + "</li>").join("") + "</ul>"
+        : "";
+      resultEl.innerHTML =
+        '<div class="result-box ' + ((data.warnings || []).length ? "result-box--warn" : "") + '">' +
+        '<strong>Onboarded ' + esc(data.project.name) + '</strong> ' +
+        '<a class="btn btn--sm btn--primary" href="/' + encodeURIComponent(data.project.slug) + '/">Open KB</a>' +
+        '<p class="field__hint">Created: ' + esc((data.created || []).length) + " · Updated: " + esc((data.updated || []).length) + " · Preserved: " + esc((data.preserved || []).length) + "</p>" +
+        warnHtml +
+        '<h3>AI Synthesis Prompt</h3>' +
+        '<pre class="code-block" id="synthesis-prompt-text">' + esc(data.synthesisPrompt || "") + "</pre>" +
+        '<div class="meta-row"><button type="button" class="btn btn--sm" id="copy-prompt-btn">Copy AI Synthesis Prompt</button></div>' +
+        "</div>";
+      const copyBtn = document.getElementById("copy-prompt-btn");
+      if (copyBtn) {
+        copyBtn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(data.synthesisPrompt || "");
+            copyBtn.textContent = "Copied";
+          } catch {
+            copyBtn.textContent = "Select & copy above";
+          }
+        });
+      }
+      loadRepos();
+    } catch {
+      resultEl.innerHTML = '<div class="result-box result-box--bad">Network error submitting onboarding request.</div>';
+    }
+  });
+
+  const fleetFilter = document.getElementById("fleet-filter");
+  if (fleetFilter) {
+    fleetFilter.addEventListener("input", () => {
+      const q = fleetFilter.value.trim().toLowerCase();
+      document.querySelectorAll("[data-project-card]").forEach(card => {
+        const txt = (card.textContent || "").toLowerCase();
+        card.hidden = Boolean(q && !txt.includes(q));
+      });
+    });
+  }
+
+  loadRepos();
+})();
+`
+
+export const FLEET_FILTER_JS = `(() => {
+  const input = document.getElementById("fleet-filter");
+  if (!input) return;
+  input.addEventListener("input", () => {
+    const q = input.value.trim().toLowerCase();
+    document.querySelectorAll("[data-project-card]").forEach(card => {
+      const txt = (card.textContent || "").toLowerCase();
+      card.hidden = Boolean(q && !txt.includes(q));
+    });
+  });
+})();
+`

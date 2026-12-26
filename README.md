@@ -1,0 +1,61 @@
+# spec
+
+A zero-dependency, wiki-style knowledgebase for both AI agents and human reviewers.
+
+`spec` serves every project's `docs/` directory in two places simultaneously:
+
+1. **Central multi-project console** — e.g. `spec.indy.rip/<slug>/` behind Cloudflare Access (with `/setup` for creating new projects or onboarding existing repos, and `/~/spec/` serving `spec`'s own knowledgebase).
+2. **Project dev-URL dual-serving** — `/~/spec/` (normalizing `/%7E/spec/`) mounted alongside any project's own dev server so collaborators without private domain access can browse and comment locally.
+
+## Features
+
+- **3-column wiki UI** — collapsible navigation rail with live filter, nested `docs/ui/` guides, extra `docs/*` sections, collapsible `decisions/` ADRs, and open-comment badges; GFM Markdown center column with breadcrumbs, auto-ID headings, relative `.md` cross-link rewriting, `<figure>` screenshots with "Screenshot pending" placeholders, and live git `<!-- sources: ... -->` freshness footers; right selection-based comments rail with desktop + touch `selectionchange` inline commenting, whitespace-normalized `<mark>` quote highlighting, and Resolve/Reopen actions.
+- **JSONL comment inbox** — defaults to `tmp/kb_comments.jsonl` (compatible with `audit`'s `kb` suite and existing Rails/Node workflows).
+- **AI-first endpoints & CLI** — `<basePath>/index.json`, `<basePath>/llms.txt`, `<basePath>/raw/<path>.md`, `<basePath>/comments.json`, plus `spec list`, `spec read`, `spec comments`, and `spec check`.
+- **Setup & onboarding (`/setup`)** — discovers repositories inside `SPEC_SCAN_DIRS`, inspects existing AI context (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/**`, `copilot-instructions.md`, `wiki/**`, `docs/**`, root `*.md`, stack, ownership, git history), generates `docs/onboarding-context.md` + an AI Synthesis Prompt, never clobbers existing docs, and lets you choose which personal tools (`spec`, `audit`, `palette`) to include.
+- **Personal tool auto-sync** — `bin/spec-sync` and `.githooks/{post-checkout,post-merge}` keep `vendor/<tool>` submodules up to date (cooldown-throttled, fail-open), leaving pointer bumps unstaged until your next commit or `bin/spec-sync --commit`.
+- **Public-safe theming** — reads `vendor/palette/palette.css` when installed (personal apps) and falls back cleanly to a neutral WCAG 2.1 AA dark theme (`src/theme/fallback.css`) for collaborators without private palette access. Zero hardcoded hex colors live in UI render/style modules.
+
+## Quickstart
+
+Requires **Node >= 22**. Zero runtime npm dependencies.
+
+```bash
+# Run tests, theme/contrast checks, KB integrity check, and privacy check
+./bin/ci
+
+# Start the central multi-project server (default 127.0.0.1:4120)
+SPEC_SCAN_DIRS=/path/to/projects ./bin/spec serve
+
+# Start a single-project /~/spec/ dev server (default 127.0.0.1:4121)
+./bin/spec dev --dir . --base-path /~/spec
+
+# CLI usage
+./bin/spec list --dir .
+./bin/spec read docs/README.md --dir .
+./bin/spec comments --dir . --status=open
+./bin/spec check --dir . --fail-on=med
+./bin/spec sync --dir . --check
+```
+
+## Configuration
+
+Host-specific configuration lives outside this public repository:
+
+- `~/.config/spec/projects.json` (or `SPEC_PROJECTS_FILE`) — registered projects and repo paths.
+- `~/.config/audit/apps.json` (or `SPEC_AUDIT_REGISTRY_FILE`) — updated automatically when `audit` is selected during onboarding.
+- `SPEC_SCAN_DIRS` — colon/comma-separated parent directories allowed for `/setup` discovery and onboarding.
+- `SPEC_CF_ACCESS_TEAM_DOMAIN`, `SPEC_CF_ACCESS_AUD`, `SPEC_CF_ACCESS_EMAILS`, `SPEC_TRUST_CLOUDFLARE` — optional fail-closed Cloudflare Access JWT verification.
+- `SPEC_AUTH` — optional HTTP Basic Auth (`user:pass`).
+
+## Drop-in `/~/spec/` Dev Adapters
+
+- `adapters/node.mjs` — Node/Connect/Express middleware (`createSpecMiddleware`)
+- `adapters/vite.mjs` — Vite dev-server plugin (`specVitePlugin`)
+- `adapters/rails/spec_dev_middleware.rb` — Rack dev-only middleware
+- `adapters/python/spec_dev_middleware.py` — WSGI dev-only middleware
+- `adapters/proxy/Caddyfile.snippet` & `adapters/proxy/nginx.conf.snippet`
+
+## License & Documentation
+
+Read `docs/README.md` (or browse `/~/spec/` when running `spec`).

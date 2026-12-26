@@ -1,0 +1,26 @@
+# spec — agent guide
+
+<!-- spec:managed:start -->
+## spec Knowledgebase & Personal Tools (spec)
+
+- Read `docs/README.md`, `docs/engineering-principles.md`, `docs/ui-ux-principles.md`, and `docs/decisions/README.md` before changing a subsystem.
+- Update relevant docs/ADRs in the same change as consequential behavior or architecture changes.
+- Check `tmp/kb_comments.jsonl` for open human review notes from the KB UI.
+- Enabled personal tools: `spec, audit, palette`. Keep them up to date with `./bin/spec-sync` (cooldown-throttled, fail-open; pointer bumps stay unstaged until committed or `./bin/spec-sync --commit`).
+- Theme policy: `polytroper-palette` (personal repository; prefer `polytroper/palette` via `vendor/palette` when installed).
+- Always write "Hack Club" with that exact capitalization.
+<!-- spec:managed:end -->
+
+## Public Repository Hygiene (non-negotiable)
+
+- `polytroper/spec` is **public**. Never commit private host paths, personal emails, tokens, `~/.config/spec/projects.json`, or hex colors copied from `vendor/palette/palette.css` into tracked files.
+- `src/theme/fallback.css` must stay completely independent from `vendor/palette/palette.css` while passing all WCAG 2.1 AA contrast checks (`>= 4.5:1`).
+- `src/server/render.mjs` and `src/server/styles.mjs` must contain zero hardcoded hex colors.
+- Repositories under `github.com/hackclub/` default to `ownership: "hackclub"`, `themePolicy: "project-custom"`, and `tools: ["spec"]`.
+
+## Verifying
+
+- `node --test 'test/**/*_test.mjs'` — unit and HTTP integration tests.
+- `./bin/spec palette check` — verifies `vendor/palette`, `src/theme/fallback.css`, WCAG AA contrast, and zero rogue hex literals.
+- `./bin/spec check --dir . --fail-on=med` — verifies KB sources, ADRs, links, manifest, and open comments.
+- `./bin/ci` — runs tests, palette check, KB check, and public privacy scan.

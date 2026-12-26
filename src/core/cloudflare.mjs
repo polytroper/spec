@@ -1,0 +1,336 @@
+import crypto from "node:crypto"
+import fs from "node:fs"
+
+const JWKS_TTL_MS = 15 * 60 * 1000
+const jwksCache = new Map()
+
+function parseCookies(cookieHeader) {
+  const out = {}
+  if (typeof cookieHeader !== "string" || !cookieHeader) return out
+  for (const pair of cookieHeader.split(";")) {
+    const idx = pair.indexOf("=")
+    if (idx === -1) continue
+    const k = pair.slice(0, idx).trim()
+    const v = pair.slice(idx + 1).trim()
+    if (k) {
+      try { out[k] = decodeURIComponent(v) } catch { out[k] = v }
+    }
+  }
+  return out
+}
+
+function base64UrlDecode(str) {
+  const padded = String(str || "").replace(/-/g, "+").replace(/_/g, "/")
+  const padLen = (4 - (padded.length % 4)) % 4
+  return Buffer.from(padded + "=".repeat(padLen), "base64")
+}
+
+export function normalizeTeamDomain(raw) {
+  if (!raw) return ""
+  const s = String(raw).trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "")
+  if (!s) return ""
+  return s.includes(".") ? s : `${s}.cloudflareaccess.com`
+}
+
+/**
+ * Extracts Cloudflare proxy & Access headers from an incoming HTTP request.
+ * NOTE: `cf-access-authenticated-user-email` is strictly informational and NEVER
+ * trusted for authorization without cryptographic verification of the Access JWT.
+ */
+export function extractCloudflareContext(req, { trustProxy = false } = {}) {
+  const h = req?.headers || {}
+  const cookies = parseCookies(h.cookie)
+  const jwt =
+    (typeof h["cf-access-jwt-assertion"] === "string" && h["cf-access-jwt-assertion"].trim()) ||
+    cookies.CF_Authorization ||
+    null
+
+  const cfRay = typeof h["cf-ray"] === "string" ? h["cf-ray"] : null
+  const cfCountry = typeof h["cf-ipcountry"] === "string" ? h["cf-ipcountry"] : null
+  const clientIp =
+    trustProxy && typeof h["cf-connecting-ip"] === "string"
+      ? h["cf-connecting-ip"].trim()
+      : req?.socket?.remoteAddress || null
+
+  const forwardedProto =
+    trustProxy && typeof h["x-forwarded-proto"] === "string"
+      ? h["x-forwarded-proto"].split(",")[0].trim()
+      : null
+  const forwardedHost =
+    trustProxy && typeof h["x-forwarded-host"] === "string"
+      ? h["x-forwarded-host"].split(",")[0].trim()
+      : h.host || null
+
+  return {
+    proxiedByCloudflare: Boolean(cfRay),
+    cfRay,
+    cfCountry,
+    clientIp,
+    forwardedProto,
+    forwardedHost,
+    hasAccessJwt: Boolean(jwt),
+    accessJwt: jwt,
+  }
+}
+
+async function defaultFetchJwks(url) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(5000) })
+  if (!res.ok) throw new Error(`JWKS fetch failed with HTTP ${res.status}`)
+  return res.json()
+}
+
+async function getJwksKeys(teamDomain, { fetchJwks = defaultFetchJwks, forceRefresh = false } = {}) {
+  const url = `https://${teamDomain}/cdn-cgi/access/certs`
+  const cached = jwksCache.get(url)
+  if (!forceRefresh && cached && Date.now() - cached.fetchedAt < JWKS_TTL_MS) {
+    return cached.keys
+  }
+  const data = await fetchJwks(url)
+  const keys = Array.isArray(data?.keys) ? data.keys : []
+  jwksCache.set(url, { keys, fetchedAt: Date.now() })
+  return keys
+}
+
+export function clearJwksCache() {
+  jwksCache.clear()
+}
+
+function jwkMatchesAlg(jwk, alg) {
+  if (!jwk) return false
+  if (jwk.alg && jwk.alg !== alg) return false
+  if (alg === "RS256") return jwk.kty === "RSA"
+  if (alg === "ES256") return jwk.kty === "EC" && (!jwk.crv || jwk.crv === "P-256")
+  return false
+}
+
+function verifySignature(alg, signingInput, signature, jwk) {
+  const pubKey = crypto.createPublicKey({ key: jwk, format: "jwk" })
+  if (alg === "RS256") {
+    return crypto.verify("RSA-SHA256", Buffer.from(signingInput, "utf8"), pubKey, signature)
+  }
+  if (alg === "ES256") {
+    return crypto.verify(
+      "sha256",
+      Buffer.from(signingInput, "utf8"),
+      { key: pubKey, dsaEncoding: "ieee-p1363" },
+      signature
+    )
+  }
+  return false
+}
+
+export async function verifyCloudflareAccessJwt(
+  token,
+  {
+    teamDomain,
+    audience,
+    allowedEmails = [],
+    fetchJwks = defaultFetchJwks,
+    nowSec = Math.floor(Date.now() / 1000),
+  } = {}
+) {
+  if (!token || typeof token !== "string") {
+    return { ok: false, reason: "Missing Cloudflare Access JWT" }
+  }
+  const domain = normalizeTeamDomain(teamDomain)
+  if (!domain || !audience) {
+    return { ok: false, reason: "Cloudflare Access teamDomain and audience are required" }
+  }
+  const parts = token.split(".")
+  if (parts.length !== 3) {
+    return { ok: false, reason: "Malformed JWT structure" }
+  }
+
+  let header
+  let payload
+  let signature
+  try {
+    header = JSON.parse(base64UrlDecode(parts[0]).toString("utf8"))
+    payload = JSON.parse(base64UrlDecode(parts[1]).toString("utf8"))
+    signature = base64UrlDecode(parts[2])
+  } catch {
+    return { ok: false, reason: "Malformed JWT encoding" }
+  }
+
+  const alg = header?.alg
+  if (alg !== "RS256" && alg !== "ES256") {
+    return { ok: false, reason: `Unsupported JWT algorithm: ${alg}` }
+  }
+
+  let keys
+  try {
+    keys = await getJwksKeys(domain, { fetchJwks })
+  } catch (err) {
+    return { ok: false, reason: `Unable to load Cloudflare JWKS: ${err?.message || err}` }
+  }
+
+  let key = keys.find(k => (!header.kid || k.kid === header.kid) && jwkMatchesAlg(k, alg))
+  if (!key) {
+    try {
+      keys = await getJwksKeys(domain, { fetchJwks, forceRefresh: true })
+    } catch (err) {
+      return { ok: false, reason: `Unable to refresh Cloudflare JWKS: ${err?.message || err}` }
+    }
+    key = keys.find(k => (!header.kid || k.kid === header.kid) && jwkMatchesAlg(k, alg))
+  }
+  if (!key) {
+    return { ok: false, reason: "No matching signing key found in Cloudflare JWKS" }
+  }
+
+  const signingInput = `${parts[0]}.${parts[1]}`
+  let validSig = false
+  try {
+    validSig = verifySignature(alg, signingInput, signature, key)
+  } catch {
+    validSig = false
+  }
+  if (!validSig) {
+    return { ok: false, reason: "Invalid JWT signature" }
+  }
+
+  const expectedIss = `https://${domain}`
+  if (payload?.iss !== expectedIss) {
+    return { ok: false, reason: `Invalid JWT issuer: ${payload?.iss}` }
+  }
+
+  const auds = Array.isArray(payload?.aud) ? payload.aud : [payload?.aud]
+  if (!auds.includes(audience)) {
+    return { ok: false, reason: "JWT audience mismatch" }
+  }
+
+  const skew = 30
+  if (typeof payload?.exp !== "number" || payload.exp <= nowSec - skew) {
+    return { ok: false, reason: "JWT expired" }
+  }
+  if (typeof payload?.nbf === "number" && payload.nbf > nowSec + skew) {
+    return { ok: false, reason: "JWT not yet valid" }
+  }
+
+  const email = typeof payload?.email === "string" ? payload.email.toLowerCase() : null
+  const allow = (allowedEmails || []).map(e => String(e).trim().toLowerCase()).filter(Boolean)
+  if (allow.length > 0 && (!email || !allow.includes(email))) {
+    return { ok: false, reason: "Authenticated email is not in allowlist", status: 403 }
+  }
+
+  return { ok: true, email, subject: payload?.sub || null, issuer: expectedIss }
+}
+
+export function verifyBasicAuth(authHeader, expected) {
+  if (!expected) return true
+  if (typeof authHeader !== "string" || !authHeader.startsWith("Basic ")) return false
+  let decoded = ""
+  try {
+    decoded = Buffer.from(authHeader.slice(6).trim(), "base64").toString("utf8")
+  } catch {
+    return false
+  }
+  const a = Buffer.from(decoded, "utf8")
+  const b = Buffer.from(expected, "utf8")
+  if (a.length !== b.length) return false
+  return crypto.timingSafeEqual(a, b)
+}
+
+export function loadAuthConfigFromEnv(env = process.env) {
+  const teamDomain = normalizeTeamDomain(env.SPEC_CF_ACCESS_TEAM_DOMAIN || "")
+  const audience = String(env.SPEC_CF_ACCESS_AUD || "").trim()
+  const allowedEmails = String(env.SPEC_CF_ACCESS_EMAILS || "")
+    .split(",")
+    .map(s => s.trim().toLowerCase())
+    .filter(Boolean)
+  const basicAuth = String(env.SPEC_AUTH || "").trim()
+  const trustProxy = env.SPEC_TRUST_CLOUDFLARE === "1" || env.SPEC_TRUST_CLOUDFLARE === "true"
+  return { teamDomain, audience, allowedEmails, basicAuth, trustProxy }
+}
+
+export async function authorizeRequest(req, authConfig = {}) {
+  const {
+    teamDomain = "",
+    audience = "",
+    allowedEmails = [],
+    basicAuth = "",
+    trustProxy = false,
+    fetchJwks = defaultFetchJwks,
+    nowSec = Math.floor(Date.now() / 1000),
+  } = authConfig || {}
+
+  const cf = extractCloudflareContext(req, { trustProxy })
+
+  if (teamDomain && audience) {
+    if (!cf.accessJwt) {
+      return {
+        ok: false,
+        mode: "cf-access",
+        status: 401,
+        email: null,
+        cf,
+        reason: "Cloudflare Access JWT required",
+      }
+    }
+    const res = await verifyCloudflareAccessJwt(cf.accessJwt, {
+      teamDomain,
+      audience,
+      allowedEmails,
+      fetchJwks,
+      nowSec,
+    })
+    return {
+      ok: res.ok,
+      mode: "cf-access",
+      status: res.ok ? 200 : (res.status || 401),
+      email: res.email || null,
+      cf,
+      reason: res.reason || null,
+    }
+  }
+
+  if (basicAuth) {
+    const ok = verifyBasicAuth(req?.headers?.authorization, basicAuth)
+    return {
+      ok,
+      mode: "basic",
+      status: ok ? 200 : 401,
+      email: null,
+      cf,
+      reason: ok ? null : "Basic authentication required",
+    }
+  }
+
+  return {
+    ok: true,
+    mode: "tunnel-open",
+    status: 200,
+    email: null,
+    cf,
+    reason: null,
+  }
+}
+
+export function inspectCloudflareTunnelStatus(authConfig = loadAuthConfigFromEnv()) {
+  const configPath = "/etc/cloudflared/config.yml"
+  const hostnames = []
+  let configReadable = false
+  try {
+    if (fs.existsSync(configPath)) {
+      const txt = fs.readFileSync(configPath, "utf8")
+      configReadable = true
+      for (const m of txt.matchAll(/^\s*-\s*hostname:\s*(\S+)/gm)) {
+        hostnames.push(m[1])
+      }
+    }
+  } catch {
+    configReadable = false
+  }
+  const accessEnabled = Boolean(authConfig.teamDomain && authConfig.audience)
+  const basicAuthEnabled = Boolean(authConfig.basicAuth)
+  const authMode = accessEnabled ? "cf-access" : basicAuthEnabled ? "basic" : "tunnel-open"
+  return {
+    authMode,
+    accessEnabled,
+    teamDomain: authConfig.teamDomain || null,
+    allowedEmailsCount: (authConfig.allowedEmails || []).length,
+    basicAuthEnabled,
+    trustProxy: Boolean(authConfig.trustProxy),
+    tunnelConfigReadable: configReadable,
+    hostnames,
+  }
+}

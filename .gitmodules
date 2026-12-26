@@ -1,0 +1,3 @@
+[submodule "vendor/palette"]
+	path = vendor/palette
+	url = https://github.com/polytroper/palette.git

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+if [ -n "${SPEC_SKIP_SYNC:-}" ]; then
+  exit 0
+fi
+if [ -f "$ROOT/vendor/spec/src/cli.mjs" ] && command -v node >/dev/null 2>&1; then
+  exec node "$ROOT/vendor/spec/src/cli.mjs" sync --dir="$ROOT" "$@"
+fi
+if [ -f "$ROOT/src/cli.mjs" ] && command -v node >/dev/null 2>&1; then
+  exec node "$ROOT/src/cli.mjs" sync --dir="$ROOT" "$@"
+fi
+if command -v spec >/dev/null 2>&1; then
+  exec spec sync --dir="$ROOT" "$@"
+fi
+exit 0

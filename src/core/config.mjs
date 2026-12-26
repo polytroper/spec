@@ -1,0 +1,159 @@
+import fs from "node:fs"
+import path from "node:path"
+import {
+  SPEC_ROOT,
+  atomicWriteJson,
+  resolveAuditRegistryFile,
+  resolveProjectsFile,
+  safeReadJson,
+} from "./env.mjs"
+import { detectOwnership } from "./git.mjs"
+
+export const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/
+export const RESERVED_SLUGS = new Set([
+  "setup",
+  "health",
+  "api",
+  "assets",
+  "static",
+  "favicon.ico",
+  "~",
+])
+
+export const DEFAULT_COOLDOWN_SEC = 21600
+
+export function validateSlug(slug, { allowReserved = false } = {}) {
+  const s = String(slug || "").trim().toLowerCase()
+  if (!SLUG_RE.test(s)) {
+    throw new Error(`Invalid slug "${slug}" (expected lowercase alphanumeric with hyphens)`)
+  }
+  if (!allowReserved && RESERVED_SLUGS.has(s)) {
+    throw new Error(`Slug "${s}" is reserved`)
+  }
+  return s
+}
+
+export function loadRepoSpecConfig(repoRoot) {
+  const cfgPath = path.join(repoRoot, "spec.config.json")
+  if (!fs.existsSync(cfgPath)) return null
+  return safeReadJson(cfgPath, null)
+}
+
+export function normalizeProject(entry, { defaultRoot = SPEC_ROOT } = {}) {
+  const repoRoot = path.resolve(entry.repoRoot || defaultRoot)
+  const localCfg = loadRepoSpecConfig(repoRoot) || {}
+  const merged = { ...localCfg, ...entry }
+  const slug = validateSlug(merged.slug || path.basename(repoRoot), {
+    allowReserved: Boolean(merged.allowReserved),
+  })
+  const detected = detectOwnership(repoRoot, merged.origin || null)
+  const ownership = merged.ownership === "hackclub" || merged.ownership === "personal"
+    ? merged.ownership
+    : detected.ownership
+  const themePolicy =
+    merged.themePolicy ||
+    (ownership === "hackclub" ? "project-custom" : "polytroper-palette")
+  const docsDirRel = String(merged.docsDir || "docs").replace(/^\/+/, "")
+  const commentsFileRel = String(merged.commentsFile || "tmp/kb_comments.jsonl").replace(/^\/+/, "")
+  const docsRoot = path.resolve(repoRoot, docsDirRel)
+  const commentsPath = path.resolve(repoRoot, commentsFileRel)
+  const tools = Array.isArray(merged.tools)
+    ? [...new Set(merged.tools.map(t => String(t).trim().toLowerCase()).filter(Boolean))]
+    : ownership === "hackclub"
+      ? ["spec"]
+      : ["spec", "audit", "palette"]
+  const cooldownSec = Number(merged.sync?.cooldownSec ?? DEFAULT_COOLDOWN_SEC)
+
+  return {
+    slug,
+    name: String(merged.name || slug),
+    description: String(merged.description || ""),
+    repoRoot,
+    docsDir: docsDirRel,
+    docsRoot,
+    commentsFile: commentsFileRel,
+    commentsPath,
+    origin: detected.origin,
+    ownership,
+    themePolicy,
+    tools,
+    sync: {
+      cooldownSec: Number.isFinite(cooldownSec) && cooldownSec >= 0 ? cooldownSec : DEFAULT_COOLDOWN_SEC,
+    },
+    isSelf: Boolean(merged.isSelf),
+  }
+}
+
+export function loadProjectsRegistry(projectsFile = resolveProjectsFile()) {
+  const raw = safeReadJson(projectsFile, { projects: [] })
+  const list = Array.isArray(raw?.projects) ? raw.projects : []
+  const bySlug = new Map()
+  for (const entry of list) {
+    if (!entry?.slug) continue
+    try {
+      const proj = normalizeProject(entry)
+      bySlug.set(proj.slug, proj)
+    } catch {
+      // Skip invalid entries cleanly.
+    }
+  }
+  return [...bySlug.values()]
+}
+
+export function saveProjectsRegistry(projectsFile = resolveProjectsFile(), entries = []) {
+  const clean = entries.map(p => ({
+    slug: p.slug,
+    name: p.name,
+    description: p.description || "",
+    repoRoot: path.resolve(p.repoRoot),
+    docsDir: p.docsDir || "docs",
+    commentsFile: p.commentsFile || "tmp/kb_comments.jsonl",
+    ownership: p.ownership || "personal",
+    themePolicy: p.themePolicy || (p.ownership === "hackclub" ? "project-custom" : "polytroper-palette"),
+    tools: Array.isArray(p.tools) ? p.tools : ["spec"],
+    ...(p.isSelf ? { isSelf: true } : {}),
+  }))
+  atomicWriteJson(projectsFile, { projects: clean })
+  return clean
+}
+
+export function upsertProjectRegistration(projectsFile = resolveProjectsFile(), entry) {
+  const norm = normalizeProject(entry)
+  const existing = loadProjectsRegistry(projectsFile)
+  const next = existing.filter(p => p.slug !== norm.slug)
+  next.push(norm)
+  next.sort((a, b) => a.slug.localeCompare(b.slug))
+  saveProjectsRegistry(projectsFile, next)
+  return norm
+}
+
+export function removeProjectRegistration(projectsFile = resolveProjectsFile(), slug) {
+  const target = validateSlug(slug)
+  const existing = loadProjectsRegistry(projectsFile)
+  const next = existing.filter(p => p.slug !== target)
+  saveProjectsRegistry(projectsFile, next)
+  return next.length !== existing.length
+}
+
+export function upsertAuditRegistration(auditRegistryFile = resolveAuditRegistryFile(), entry) {
+  const data = safeReadJson(auditRegistryFile, { apps: [] })
+  const apps = Array.isArray(data?.apps) ? data.apps : []
+  const slug = validateSlug(entry.slug)
+  const nextEntry = {
+    slug,
+    name: entry.name || slug,
+    description: entry.description || "",
+    repoRoot: path.resolve(entry.repoRoot),
+    ownership: entry.ownership || "personal",
+    themePolicy:
+      entry.themePolicy ||
+      (entry.ownership === "hackclub" ? "project-custom" : "polytroper-palette"),
+    targetBranch: entry.targetBranch || "main",
+    ...(entry.baseUrl ? { baseUrl: entry.baseUrl } : {}),
+  }
+  const filtered = apps.filter(a => a?.slug !== slug)
+  filtered.push(nextEntry)
+  filtered.sort((a, b) => String(a.slug).localeCompare(String(b.slug)))
+  atomicWriteJson(auditRegistryFile, { apps: filtered })
+  return nextEntry
+}

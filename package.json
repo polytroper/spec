@@ -1,0 +1,21 @@
+{
+  "name": "spec",
+  "version": "0.1.0",
+  "description": "Wiki-style knowledgebase for AI and human consumption with /~/spec/ dual-serving and personal tool auto-sync",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "bin": {
+    "spec": "./bin/spec",
+    "spec-sync": "./bin/spec-sync"
+  },
+  "scripts": {
+    "test": "node --test 'test/**/*_test.mjs'",
+    "ci": "./bin/ci",
+    "serve": "node ./bin/spec serve",
+    "dev": "node ./bin/spec dev --dir . --base-path /~/spec",
+    "sync": "node ./bin/spec sync"
+  }
+}

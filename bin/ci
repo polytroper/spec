@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+echo "[ci] Running Node test suite..."
+node --test 'test/**/*_test.mjs'
+
+echo "[ci] Checking palette contrast, fallback theme, and zero rogue hex..."
+./bin/spec palette check
+
+echo "[ci] Checking spec knowledgebase integrity..."
+./bin/spec check --dir . --fail-on=med
+
+echo "[ci] Checking public repository privacy hygiene..."
+PRIV_BAD=0
+while IFS= read -r file; do
+  case "$file" in
+    vendor/*|bin/ci) continue ;;
+  esac
+  if [ -f "$file" ]; then
+    if grep -qE '/home/indy|/Users/cwalker|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}' "$file"; then
+      echo "  [FAIL] Private path or secret pattern found in: $file"
+      PRIV_BAD=1
+    fi
+  fi
+done < <(git ls-files)
+if [ "$PRIV_BAD" -ne 0 ]; then
+  exit 1
+fi
+
+echo "[ci] All checks passed."

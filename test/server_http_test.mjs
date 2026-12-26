@@ -1,0 +1,202 @@
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import http from "node:http"
+import os from "node:os"
+import path from "node:path"
+import test from "node:test"
+import { execFileSync } from "node:child_process"
+import { createSpecMiddleware } from "../adapters/node.mjs"
+import { SPEC_ROOT, withEphemeralServer } from "../src/core/env.mjs"
+import { createDevSpecServer, createSpecServer } from "../src/server/server.mjs"
+
+test("central server serves fleet, /spec/, /~/spec/, /%7E/spec/, comments CRUD, CSRF, /setup, and security checks", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "spec-http-test-"))
+  const scanDir = path.join(tmp, "projects")
+  const sampleRepo = path.join(scanDir, "sample-repo")
+  const projectsFile = path.join(tmp, "projects.json")
+  const auditFile = path.join(tmp, "apps.json")
+  const tempComments = path.join(tmp, "self-comments.jsonl")
+
+  try {
+    fs.mkdirSync(sampleRepo, { recursive: true })
+    fs.writeFileSync(path.join(sampleRepo, "README.md"), "# Sample\n")
+    execFileSync("git", ["init", "-b", "main"], { cwd: sampleRepo, stdio: "ignore" })
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: sampleRepo, stdio: "ignore" })
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: sampleRepo, stdio: "ignore" })
+    execFileSync("git", ["add", "."], { cwd: sampleRepo, stdio: "ignore" })
+    execFileSync("git", ["commit", "-m", "init"], { cwd: sampleRepo, stdio: "ignore" })
+
+    await withEphemeralServer(
+      () =>
+        createSpecServer({
+          projects: [
+            {
+              slug: "spec",
+              name: "spec",
+              repoRoot: SPEC_ROOT,
+              commentsFile: tempComments,
+              isSelf: true,
+            },
+          ],
+          projectsFile,
+          auditRegistryFile: auditFile,
+          scanDirs: [scanDir],
+          authConfig: { trustProxy: false },
+        }),
+      async baseUrl => {
+        const health = await fetch(`${baseUrl}/health`)
+        assert.equal(health.status, 200)
+        assert.equal(health.headers.get("x-content-type-options"), "nosniff")
+        assert.ok(health.headers.get("content-security-policy"))
+
+        const home = await fetch(`${baseUrl}/`)
+        assert.equal(home.status, 200)
+        assert.match(await home.text(), /spec knowledgebase console/)
+
+        const redir1 = await fetch(`${baseUrl}/spec`, { redirect: "manual" })
+        assert.equal(redir1.status, 302)
+        assert.equal(redir1.headers.get("location"), "/spec/")
+
+        const redir2 = await fetch(`${baseUrl}/~/spec`, { redirect: "manual" })
+        assert.equal(redir2.status, 302)
+        assert.equal(redir2.headers.get("location"), "/~/spec/")
+
+        for (const p of ["/spec/", "/~/spec/", "/%7E/spec/"]) {
+          const r = await fetch(`${baseUrl}${p}`)
+          assert.equal(r.status, 200, `${p} returned ${r.status}`)
+          assert.match(await r.text(), /Welcome to/)
+        }
+
+        const idx = await (await fetch(`${baseUrl}/spec/index.json`)).json()
+        assert.ok(idx.totalDocs >= 8)
+        const llms = await (await fetch(`${baseUrl}/spec/llms.txt`)).text()
+        assert.match(llms, /# spec/)
+        const raw = await (await fetch(`${baseUrl}/spec/raw/README.md`)).text()
+        assert.match(raw, /# spec — Knowledgebase/)
+
+        // Cross-origin comment POST rejected
+        const csrfRes = await fetch(`${baseUrl}/spec/comments`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Origin: "https://evil.example" },
+          body: JSON.stringify({ path: "README.md", body: "Nope" }),
+        })
+        assert.equal(csrfRes.status, 403)
+
+        // Same-origin comment CRUD
+        const created = await fetch(`${baseUrl}/~/spec/comments`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Origin: baseUrl },
+          body: JSON.stringify({ path: "README.md", quote: "dual-serving", body: "Looks great" }),
+        })
+        assert.equal(created.status, 201)
+        const note = await created.json()
+        assert.equal(note.status, "open")
+
+        const list = await (await fetch(`${baseUrl}/spec/comments.json?path=README.md`)).json()
+        assert.equal(list.length, 1)
+        assert.equal(list[0].id, note.id)
+
+        const resolved = await fetch(`${baseUrl}/spec/comments/${note.id}/resolve`, {
+          method: "POST",
+          headers: { Origin: baseUrl },
+        })
+        assert.equal(resolved.status, 200)
+        assert.equal((await resolved.json()).status, "resolved")
+
+        const reopened = await fetch(`${baseUrl}/spec/comments/${note.id}/reopen`, {
+          method: "POST",
+          headers: { Origin: baseUrl },
+        })
+        assert.equal(reopened.status, 200)
+        assert.equal((await reopened.json()).status, "open")
+
+        // Setup discover, inspect, onboard, and containment check
+        assert.equal((await fetch(`${baseUrl}/setup`)).status, 200)
+        const disc = await (await fetch(`${baseUrl}/setup/discover`)).json()
+        assert.equal(disc.repos.length, 1)
+        assert.equal(disc.repos[0].slug, "sample-repo")
+
+        const badInspect = await fetch(`${baseUrl}/setup/inspect?dir=${encodeURIComponent("/etc")}`)
+        assert.equal(badInspect.status, 403)
+
+        const insp = await (await fetch(`${baseUrl}/setup/inspect?dir=${encodeURIComponent(sampleRepo)}`)).json()
+        assert.equal(insp.slug, "sample-repo")
+
+        const obRes = await fetch(`${baseUrl}/setup/onboard`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Origin: baseUrl },
+          body: JSON.stringify({
+            dir: sampleRepo,
+            slug: "sample-repo",
+            name: "Sample Repo",
+            tools: ["spec"],
+            installSubmodules: false,
+            installHooks: true,
+          }),
+        })
+        assert.equal(obRes.status, 200)
+        const obJson = await obRes.json()
+        assert.equal(obJson.ok, true)
+        assert.equal((await fetch(`${baseUrl}/sample-repo/`)).status, 200)
+
+        // Security probes
+        for (const p of ["/%2e%2e/etc/passwd", "/.env", "/.git/config"]) {
+          const r = await fetch(`${baseUrl}${p}`)
+          assert.ok([400, 403, 404].includes(r.status), `${p} returned ${r.status}`)
+        }
+        for (const method of ["POST", "DELETE"]) {
+          const r = await fetch(`${baseUrl}/api/overview`, { method })
+          assert.equal(r.status, 405)
+        }
+      }
+    )
+
+    // Cloudflare Access fail-closed server check
+    await withEphemeralServer(
+      () =>
+        createSpecServer({
+          selfRoot: SPEC_ROOT,
+          authConfig: { teamDomain: "team.cloudflareaccess.com", audience: "aud-xyz" },
+        }),
+      async baseUrl => {
+        assert.equal((await fetch(`${baseUrl}/health`)).status, 200)
+        const r = await fetch(`${baseUrl}/`, {
+          headers: { "Cf-Access-Authenticated-User-Email": "attacker@evil.example" },
+        })
+        assert.equal(r.status, 401)
+      }
+    )
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test("dev server and Node middleware dual-serve /~/spec/", async () => {
+  await withEphemeralServer(
+    () => createDevSpecServer({ rootDir: SPEC_ROOT, basePath: "/~/spec" }),
+    async baseUrl => {
+      assert.equal((await fetch(`${baseUrl}/health`)).status, 200)
+      const rootRedir = await fetch(`${baseUrl}/`, { redirect: "manual" })
+      assert.equal(rootRedir.status, 302)
+      assert.equal(rootRedir.headers.get("location"), "/~/spec/")
+      assert.equal((await fetch(`${baseUrl}/~/spec/`)).status, 200)
+      assert.equal((await fetch(`${baseUrl}/%7E/spec/llms.txt`)).status, 200)
+    }
+  )
+
+  const mw = createSpecMiddleware({ rootDir: SPEC_ROOT, basePath: "/~/spec", autoSync: false })
+  await withEphemeralServer(
+    () =>
+      http.createServer((req, res) => {
+        mw(req, res, () => {
+          res.writeHead(200, { "Content-Type": "text/plain" })
+          res.end("host-app-ok")
+        })
+      }),
+    async baseUrl => {
+      assert.equal(await (await fetch(`${baseUrl}/app`)).text(), "host-app-ok")
+      assert.equal((await fetch(`${baseUrl}/~/spec/`)).status, 200)
+      assert.equal((await fetch(`${baseUrl}/%7E/spec/index.json`)).status, 200)
+    }
+  )
+})

@@ -1,0 +1,183 @@
+import fs from "node:fs"
+import path from "node:path"
+import { auditNoRogueHex, auditThemeContrast, loadFallbackTheme, loadTheme } from "./src/theme/palette.mjs"
+
+export default {
+  slug: "spec",
+  name: "spec",
+  description: "Wiki-style knowledgebase for AI and human consumption with /~/spec/ dual-serving and personal tool auto-sync.",
+  ownership: "personal",
+  themePolicy: "polytroper-palette",
+  targetBranch: "main",
+  suites: {
+    kb: {
+      sink: true,
+      failOn: "med",
+      invariants: [
+        ({ rootDir }) => {
+          const findings = []
+          const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, "package.json"), "utf8"))
+          if (pkg.dependencies && Object.keys(pkg.dependencies).length > 0) {
+            findings.push({
+              direction: "code->kb",
+              severity: "high",
+              kind: "RUNTIME_DEP_VIOLATION",
+              file: "package.json",
+              msg: "spec must keep zero runtime dependencies",
+            })
+          }
+          for (const fname of ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]) {
+            if (!fs.existsSync(path.join(rootDir, fname))) {
+              findings.push({
+                direction: "code->kb",
+                severity: "med",
+                kind: "MISSING_AGENT_GUIDE",
+                file: fname,
+                msg: `${fname} is missing`,
+              })
+            }
+          }
+          return findings
+        },
+      ],
+    },
+    security: {
+      routes: ["/", "/spec/", "/~/spec/", "/setup", "/api/projects"],
+      failOn: "med",
+    },
+    accessibility: {
+      routes: ["/", "/spec/", "/~/spec/", "/setup"],
+      failOn: "med",
+    },
+    "user-friendliness": {
+      routes: ["/", "/spec/", "/~/spec/", "/setup"],
+      failOn: "med",
+      interactions: [
+        { route: "/setup", selector: "#tab-new", expectChange: true },
+        { route: "/spec/", selector: "[data-kb-page-note]", expectChange: false },
+      ],
+    },
+    performance: {
+      routes: ["/", "/spec/", "/setup"],
+      endpoints: ["/health", "/api/projects", "/spec/index.json", "/spec/llms.txt", "/~/spec/index.json"],
+      failOn: "med",
+      budgets: {
+        maxTtfbMs: 600,
+        maxFcpMs: 1500,
+        maxLoadMs: 2500,
+        maxCls: 0.05,
+        maxLongTaskMs: 200,
+        maxDomNodes: 2500,
+        maxTransferBytes: 1024 * 1024,
+        maxEndpointP95Ms: 350,
+        allowExternalRequests: false,
+      },
+    },
+    transition: {
+      failOn: "med",
+      scenarios: [
+        { id: "SPEC-T01", title: "Setup tab switch click", route: "/setup", selector: "#tab-new", action: "click", viewport: "desktop", durationMs: 220, allowLayoutShift: true },
+        { id: "SPEC-T02", title: "Fleet nav link focus ring", route: "/", selector: ".nav-link", action: "focus", viewport: "desktop", durationMs: 200 },
+        { id: "SPEC-T03", title: "KB filter input hover", route: "/spec/", selector: "#kb-nav-filter", action: "hover", viewport: "desktop", durationMs: 200 },
+        { id: "SPEC-T04", title: "Mobile setup button press", route: "/", selector: ".btn--primary", action: "click", viewport: "mobile", durationMs: 220, allowLayoutShift: true },
+        { id: "SPEC-T05", title: "Reduced-motion suppresses animations", route: "/", selector: ".nav-link", action: "hover", viewport: "reduced", durationMs: 200 },
+      ],
+    },
+    "virtual-user": {
+      failOn: "med",
+      personas: [
+        {
+          id: "desktop-reader",
+          viewport: "desktop",
+          description: "Opens fleet console, enters /spec/, checks /~/spec/ dual-serve, verifies index.json & llms.txt, opens /setup.",
+          async journey({ page, origin, steps, assert }) {
+            await page.goto(`${origin}/`, { waitUntil: "networkidle" })
+            steps.push("opened /")
+            const title = await page.title()
+            assert(title.includes("spec"), `Unexpected title: ${title}`)
+            await page.locator('a[href="/spec/"]').first().click()
+            await page.waitForURL(`${origin}/spec/`)
+            steps.push("opened /spec/")
+            const h1 = await page.locator("h1").count()
+            assert(h1 === 1, `Expected 1 <h1> on /spec/, got ${h1}`)
+            await page.goto(`${origin}/~/spec/`, { waitUntil: "networkidle" })
+            steps.push("opened /~/spec/")
+            const llms = await fetch(`${origin}/spec/llms.txt`)
+            assert(llms.ok, `llms.txt returned ${llms.status}`)
+            const idxRes = await fetch(`${origin}/spec/index.json`)
+            assert(idxRes.ok, `index.json returned ${idxRes.status}`)
+            const idx = await idxRes.json()
+            assert(idx.totalDocs >= 8, `Expected >= 8 docs in spec index.json, got ${idx.totalDocs}`)
+            await page.goto(`${origin}/setup`, { waitUntil: "networkidle" })
+            steps.push("opened /setup")
+            await page.locator("#tab-new").click()
+            const pressed = await page.locator("#tab-new").getAttribute("aria-selected")
+            assert(pressed === "true", "Expected #tab-new aria-selected=true")
+          },
+        },
+        {
+          id: "mobile-reviewer",
+          viewport: "mobile",
+          description: "Checks /, /spec/, and /setup on 375x812 touch viewport without horizontal overflow.",
+          async journey({ page, origin, steps, assert }) {
+            for (const route of ["/", "/spec/", "/setup"]) {
+              await page.goto(`${origin}${route}`, { waitUntil: "networkidle" })
+              const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+              assert(!overflow, `Horizontal overflow on ${route} mobile`)
+              steps.push(`checked ${route} mobile`)
+            }
+          },
+        },
+      ],
+    },
+  },
+  customAudits: [
+    {
+      id: "spec-contract",
+      name: "Public Hygiene, Theme Contrast & Zero-Hex Contract",
+      shortName: "Spec Contract",
+      category: "architecture",
+      priority: "static",
+      browser: false,
+      failOn: "med",
+      description: "Verifies vendor/palette and fallback.css WCAG AA contrast, zero hex overlap, zero hardcoded hex in render/styles, and zero private paths.",
+      async check({ rootDir }) {
+        const findings = []
+        const theme = loadTheme(rootDir)
+        const fallback = loadFallbackTheme(rootDir)
+        const tc = auditThemeContrast(theme)
+        const fc = auditThemeContrast(fallback)
+        for (const f of [...tc.findings, ...fc.findings]) findings.push({ direction: "palette", ...f })
+
+        const rogue = auditNoRogueHex([
+          path.join(rootDir, "src/server/render.mjs"),
+          path.join(rootDir, "src/server/styles.mjs"),
+        ])
+        for (const f of rogue.findings) findings.push({ direction: "palette", ...f })
+
+        if (theme.mode === "polytroper-palette") {
+          const paletteHexes = new Set(Object.values(theme.tokens).map(h => h.toLowerCase()))
+          const overlap = Object.values(fallback.tokens).filter(h => paletteHexes.has(h.toLowerCase()))
+          if (overlap.length > 0) {
+            findings.push({
+              direction: "privacy",
+              severity: "high",
+              kind: "FALLBACK_COPIES_PRIVATE_HEX",
+              file: "src/theme/fallback.css",
+              msg: `Fallback theme overlaps private palette hex(es): ${[...new Set(overlap)].join(", ")}`,
+            })
+          }
+        }
+
+        return {
+          findings,
+          metrics: {
+            themeMode: theme.mode,
+            contrastOk: tc.ok && fc.ok,
+            rogueHexOk: rogue.ok,
+          },
+        }
+      },
+    },
+  ],
+}

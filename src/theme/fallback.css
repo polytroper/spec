@@ -1,0 +1,47 @@
+:root {
+  color-scheme: dark;
+
+  /* Neutral WCAG 2.1 AA dark fallback theme for collaborators without vendor/palette. */
+  --bg: #0f1216;
+  --surface: #171c22;
+  --surface-alt: #1f2630;
+  --surface-inset: #0b0e12;
+  --border: #334155;
+  --border-subtle: #283241;
+  --border-strong: #64748b;
+  --ink: #f1f5f9;
+  --ink-prose: #e2e8f0;
+  --muted: #cbd5e1;
+  --warm-muted: #d6d3d1;
+  --accent: #f59e0b;
+  --accent-ink: #0f1216;
+  --link: #38bdf8;
+  --focus-ring: #fbbf24;
+
+  /* Semantic status pairings (WCAG 2.1 AA >= 4.5:1 verified) */
+  --ok-bg: #166534;
+  --ok-border: #4ade80;
+  --ok-ink: #f1f5f9;
+  --warn-bg: #422006;
+  --warn-border: #fbbf24;
+  --warn-ink: #fde68a;
+  --bad-bg: #991b1b;
+  --bad-border: #f87171;
+  --bad-ink: #f1f5f9;
+  --info-bg: #1f2630;
+  --info-border: #38bdf8;
+  --info-ink: #f1f5f9;
+  --neutral-bg: #0b0e12;
+  --neutral-border: #64748b;
+  --neutral-ink: #cbd5e1;
+  --custom-bg: #9a3412;
+  --custom-border: #f59e0b;
+  --custom-ink: #f1f5f9;
+
+  /* Reader & interaction surfaces */
+  --hl-bg: #3b3012;
+  --hl-flash: #614d12;
+  --code-bg: #0b0e12;
+  --hover-bg: #232b36;
+  --active-bg: #2a3441;
+}
