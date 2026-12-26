@@ -164,7 +164,7 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = 
 
   <footer class="site-footer">
     <span>spec v${escapeHtml(version)} · zero-dependency Node ESM</span>
-    <span><a href="/spec/">self spec (/spec/)</a> · <a href="/spec/llms.txt">llms.txt</a> · <a href="/api/projects">api/projects</a></span>
+    <span><a href="/spec/llms.txt">llms.txt</a> · <a href="/api/projects">api/projects</a></span>
   </footer>
 </main>`
 
@@ -472,7 +472,6 @@ export function renderBaseSpecHtml({ baseSpec, theme, auth = null }) {
       <h1 class="hero__title">${escapeHtml(baseSpec.title || "Standard Base Spec")}</h1>
       <div class="meta-row">
         <span id="base-status" class="${statusCls}">${statusLabel}</span>
-        <a class="pill" href="/base.md">base.md</a>
       </div>
     </div>
     <div class="base-actions" role="tablist" aria-label="Base spec mode">

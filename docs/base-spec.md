@@ -6,7 +6,7 @@ Shared baseline inherited by every `spec`-enabled project. Read alongside the pr
 
 1. **Clear, concise, sleek pages:** Do not clutter pages with unnecessary copy explaining every feature, control, or workflow. Let hierarchy, labels, and direct affordances speak for themselves — prioritize clarity and usability over prose.
 2. **Design & theme policy:** Personal repositories default to `polytroper/design` (`vendor/design`, palette `indy`) with zero hardcoded hex colors in UI templates or styles. Hack Club repositories stay `themePolicy: "project-custom"` and never pull private personal design/auth tools.
-3. **Accessibility & responsiveness:** WCAG 2.1 AA contrast (`>= 4.5:1`), semantic landmarks (`<header>`, `<nav>`, `<main id="main">`), single `<h1>`, visible `:focus-visible` outlines, `prefers-reduced-motion` support, comfortable touch targets, and zero horizontal overflow down to `320px`.
+3. **Accessibility & responsiveness:** WCAG 2.1 AA contrast (`>= 4.5:1`), semantic landmarks (`<header>`, `<nav>`, `<main id="main">`), single `<h1>`, visible `:focus-visible` outlines, `prefers-reduced-motion` support, comfortable touch targets, and verified appearance and functionality across all canonical screen sizes (`320px` narrow mobile, `390px` mobile, `667×375` mobile landscape, `768px` tablet, `1024px` laptop, `1280px` desktop, `1440px` wide) via `audit`'s standard `responsive` suite (`--fail-on=med`).
 
 ## Page, Tab & Component Specs
 

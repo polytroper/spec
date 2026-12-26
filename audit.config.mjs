@@ -68,6 +68,15 @@ export default {
       docRoutes: ["/base", "/spec/"],
       failOn: "med",
     },
+    responsive: {
+      routes: ["/", "/base", "/spec/", "/setup"],
+      failOn: "med",
+      interactions: [
+        { route: "/setup", selector: "#tab-new", expectChange: true },
+        { route: "/base", selector: "#base-tab-edit", expectChange: true },
+        { route: "/spec/", selector: "[data-kb-page-note]", expectChange: false },
+      ],
+    },
     performance: {
       routes: ["/", "/base", "/spec/", "/setup"],
       endpoints: ["/health", "/api/projects", "/api/base", "/base.md", "/spec/index.json", "/spec/llms.txt"],

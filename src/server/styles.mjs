@@ -122,6 +122,7 @@ a:hover { text-decoration: underline; }
 .pill--bad { background: var(--bad-bg); border-color: var(--bad-border); color: var(--bad-ink); }
 .pill--info { background: var(--info-bg); border-color: var(--info-border); color: var(--info-ink); }
 .pill--custom { background: var(--custom-bg); border-color: var(--custom-border); color: var(--custom-ink); }
+a.pill { min-height: 26px; }
 
 /* ── Shared Buttons & Inputs ─────────────────────────────────────────────── */
 .btn {
@@ -285,9 +286,15 @@ a:hover { text-decoration: underline; }
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
+  align-items: center;
   gap: 8px 16px;
   color: var(--warm-muted);
   font: 12px var(--font-mono);
+}
+.site-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
 }
 
 /* ── 3-Column KB Reader ──────────────────────────────────────────────────── */
@@ -328,7 +335,7 @@ a:hover { text-decoration: underline; }
   letter-spacing: 0.06em;
 }
 .kb__group-n { color: var(--muted); }
-a.kb__group--link { display: block; text-decoration: none; padding: 4px 0; }
+a.kb__group--link { display: flex; align-items: center; min-height: 32px; text-decoration: none; padding: 6px 0; }
 a.kb__group--link:hover { color: var(--ink); }
 a.kb__group--link.is-current { color: var(--focus-ring); }
 
@@ -580,6 +587,11 @@ mark.kb-hl--flash { background: var(--hl-flash); color: var(--ink); }
   gap: 8px;
   font: 12px var(--font-mono);
   color: var(--muted);
+}
+.kb-ai-bar a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
 }
 .kb-previews-bar {
   width: 100%;
