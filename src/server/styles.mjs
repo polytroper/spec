@@ -837,6 +837,17 @@ mark.kb-hl--flash { background: var(--hl-flash); color: var(--ink); }
 @media (max-width: 720px) {
   .base-actions .tab, .base-edit-bar .btn { min-height: 44px; }
 }
+.topbar-form { display: inline-flex; margin: 0; }
+.nav-link--btn { cursor: pointer; }
+.auth-card { max-width: 520px; margin: 48px auto; }
+.auth-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

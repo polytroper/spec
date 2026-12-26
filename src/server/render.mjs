@@ -27,19 +27,22 @@ function renderShell({ title, body, theme, script = "" }) {
 `
 }
 
-function renderTopbar({ brandHref = "/", brandLabel = "spec", centralMode = true, rightLinks = [] }) {
+function renderTopbar({ brandHref = "/", brandLabel = "spec", centralMode = true, rightLinks = [], showSignOut = false }) {
   const linksHtml = rightLinks
     .map(l => {
       const cls = l.accent ? "nav-link nav-link--accent" : "nav-link"
       return `<a class="${cls}" href="${escapeAttr(l.href)}">${escapeHtml(l.label)}</a>`
     })
     .join("")
+  const signOutHtml = showSignOut
+    ? `<form class="topbar-form" method="post" action="/__auth/logout"><button type="submit" class="nav-link nav-link--btn">Sign out</button></form>`
+    : ""
   const navAria = centralMode ? "Primary navigation" : "Knowledgebase navigation"
   return `<header class="topbar">
   <div class="topbar__left">
     <a class="brand" href="${escapeAttr(brandHref)}"><span class="brand__mark" aria-hidden="true">◆</span><span>${escapeHtml(brandLabel)}</span></a>
   </div>
-  <nav class="topbar__right" aria-label="${navAria}">${linksHtml}</nav>
+  <nav class="topbar__right" aria-label="${navAria}">${linksHtml}${signOutHtml}</nav>
 </header>`
 }
 
@@ -70,7 +73,7 @@ function renderTreeNode(node, { currentPath, openCounts, basePath, depth = 0 }) 
   return `<div class="kb__nav-item"><a class="kb__link kb__link--guide${isCur ? " is-current" : ""}" href="${escapeAttr(docHref(basePath, node.docPath))}" style="--d:${depth}"><span>${escapeHtml(formatDocLabel(node.name))}</span>${badge}</a></div>`
 }
 
-export function renderFleetHtml({ projects = [], theme, cfStatus = null, version = "0.1.0" }) {
+export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = null, version = "0.1.0" }) {
   const rightLinks = [
     { href: "/base", label: "Base spec" },
     { href: "/spec/", label: "/spec/" },
@@ -124,11 +127,15 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, version
       : theme.mode === "polytroper-palette"
         ? `<span class="pill pill--ok">palette: polytroper/palette</span>`
         : `<span class="pill pill--info">theme: neutral fallback</span>`
-  const authBadge = cfStatus?.accessEnabled
-    ? `<span class="pill pill--ok">auth: Cloudflare JWT</span>`
-    : `<span class="pill pill--info">auth: ${escapeHtml(cfStatus?.authMode || "local")}</span>`
+  const authBadge = cfStatus?.oidcEnabled
+    ? `<span class="pill pill--ok">auth: OIDC</span>`
+    : cfStatus?.authUrlEnabled
+      ? `<span class="pill pill--ok">auth: delegated</span>`
+      : cfStatus?.accessEnabled
+        ? `<span class="pill pill--ok">auth: Cloudflare JWT</span>`
+        : `<span class="pill pill--info">auth: ${escapeHtml(cfStatus?.authMode || "local")}</span>`
 
-  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", centralMode: true, rightLinks })}
+  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", centralMode: true, rightLinks, showSignOut: Boolean(auth?.mode === "oidc") })}
 <main id="main" class="page-shell">
   <section class="hero">
     <div>
@@ -169,7 +176,7 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, version
   })
 }
 
-export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMode = false, theme, devPreviews = [] }) {
+export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMode = false, theme, devPreviews = [], auth = null }) {
   const bp = basePath.replace(/\/+$/, "")
   const homeHref = `${bp}/`
   const currentPath = doc?.path || ""
@@ -278,6 +285,7 @@ export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMo
     brandLabel: centralMode ? `spec / ${project.slug}` : `${project.name} · spec`,
     centralMode,
     rightLinks,
+    showSignOut: Boolean(centralMode && auth?.mode === "oidc"),
   })}
 <div class="kb-shell" data-kb-root data-doc-path="${escapeAttr(currentPath || "README.md")}" data-base-path="${escapeAttr(bp)}">
   <aside class="kb__nav">
@@ -323,7 +331,7 @@ export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMo
   })
 }
 
-export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme }) {
+export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme, auth = null }) {
   const rightLinks = [
     { href: "/", label: "All projects" },
     { href: "/base", label: "Base spec" },
@@ -352,7 +360,7 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme }) {
         .join("")
     : `<option value="">No scan directories configured (set SPEC_SCAN_DIRS)</option>`
 
-  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec / setup", centralMode: true, rightLinks })}
+  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec / setup", centralMode: true, rightLinks, showSignOut: Boolean(auth?.mode === "oidc") })}
 <main id="main" class="page-shell" data-setup-app>
   <section class="hero">
     <div>
@@ -449,7 +457,7 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme }) {
   })
 }
 
-export function renderBaseSpecHtml({ baseSpec, theme }) {
+export function renderBaseSpecHtml({ baseSpec, theme, auth = null }) {
   const rightLinks = [
     { href: "/", label: "All projects" },
     { href: "/setup", label: "Setup" },
@@ -457,7 +465,7 @@ export function renderBaseSpecHtml({ baseSpec, theme }) {
   ]
   const statusLabel = baseSpec.customized ? "Customized" : "Default"
   const statusCls = baseSpec.customized ? "pill pill--ok" : "pill pill--info"
-  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec / base", centralMode: true, rightLinks })}
+  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec / base", centralMode: true, rightLinks, showSignOut: Boolean(auth?.mode === "oidc") })}
 <main id="main" class="page-shell" data-base-app>
   <section class="hero base-head">
     <div>
@@ -499,6 +507,52 @@ export function renderBaseSpecHtml({ baseSpec, theme }) {
     theme,
     script: BASE_SPEC_CLIENT_JS,
   })
+}
+
+export function renderAuthStatusHtml({
+  title,
+  message = "",
+  statusKind = "info",
+  authenticated = false,
+  email = null,
+  displayName = null,
+  showSignOut = false,
+  actionHref = "/",
+  actionLabel = "Open console",
+  theme,
+}) {
+  const pillCls =
+    statusKind === "ok" ? "pill pill--ok" : statusKind === "error" ? "pill pill--bad" : "pill pill--info"
+  const pillLabel =
+    statusKind === "ok" ? "Authenticated" : statusKind === "error" ? "Error" : authenticated ? "Signed in" : "OIDC"
+  const metaParts = [pillLabel]
+  if (displayName && displayName !== email) metaParts.push(displayName)
+  if (email && message !== email) metaParts.push(email)
+  const metaHtml = `<div class="meta-row">${metaParts
+    .map((m, i) => `<span class="${i === 0 ? pillCls : "pill"}">${escapeHtml(m)}</span>`)
+    .join("")}</div>`
+  const signOutForm = showSignOut
+    ? `<form class="topbar-form" method="post" action="/__auth/logout"><button type="submit" class="btn btn--ghost">Sign out</button></form>`
+    : ""
+  const body = `${renderTopbar({
+    brandHref: "/",
+    brandLabel: "spec",
+    centralMode: true,
+    rightLinks: [{ href: "/", label: "Console" }],
+    showSignOut: false,
+  })}
+<main id="main" class="page-shell">
+  <section class="panel auth-card">
+    <h1 class="hero__title">${escapeHtml(title)}</h1>
+    ${metaHtml}
+    ${message ? `<p class="card__desc" style="margin-top:12px">${escapeHtml(message)}</p>` : ""}
+    <div class="auth-card__actions">
+      <a class="btn btn--primary" href="${escapeAttr(actionHref)}">${escapeHtml(actionLabel)}</a>
+      ${signOutForm}
+    </div>
+  </section>
+</main>`
+  return renderShell({ title: `${title} · spec`, body, theme })
 }
 
 export function renderNotFoundHtml({ message = "The requested document or route was not found.", backHref = "/", theme }) {

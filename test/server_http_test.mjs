@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import crypto from "node:crypto"
 import fs from "node:fs"
 import http from "node:http"
 import os from "node:os"
@@ -6,6 +7,7 @@ import path from "node:path"
 import test from "node:test"
 import { execFileSync } from "node:child_process"
 import { createSpecMiddleware } from "../adapters/node.mjs"
+import { clearOidcJwksCache } from "../src/core/oidc.mjs"
 import { SPEC_ROOT, withEphemeralServer } from "../src/core/env.mjs"
 import { createDevSpecServer, createSpecServer } from "../src/server/server.mjs"
 
@@ -440,6 +442,237 @@ test("Standard Base Spec view, raw markdown, editor CRUD, reset, CSRF, single H1
       async baseUrl => {
         assert.equal((await fetch(`${baseUrl}/base`)).status, 401)
         assert.equal((await fetch(`${baseUrl}/api/base`, { method: "PUT" })).status, 401)
+      }
+    )
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test("OIDC PKCE S256 login, /auth/ project KB coexistence, RBAC, replay protection, and logout", async () => {
+  clearOidcJwksCache()
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "spec-oidc-http-"))
+  const sessionsFile = path.join(tmp, "sessions.json")
+  const authProjectDir = path.join(tmp, "auth-proj")
+  fs.mkdirSync(path.join(authProjectDir, "docs"), { recursive: true })
+  fs.writeFileSync(path.join(authProjectDir, "docs/README.md"), "# Auth Project KB\n\nSlug collision check passed.\n")
+
+  const rsa = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 })
+  const rsaJwk = { ...rsa.publicKey.export({ format: "jwk" }), kid: "mock-1", alg: "RS256" }
+  const b64u = input => Buffer.from(input).toString("base64url")
+  const signIdToken = payload => {
+    const head = b64u(JSON.stringify({ alg: "RS256", kid: "mock-1", typ: "JWT" }))
+    const body = b64u(JSON.stringify(payload))
+    const sig = crypto.sign("RSA-SHA256", Buffer.from(`${head}.${body}`), rsa.privateKey)
+    return `${head}.${body}.${b64u(sig)}`
+  }
+
+  let nextIdentity = {
+    sub: "owner-1",
+    email: "owner@example.com",
+    name: "Owner",
+    groups: ["owner"],
+    allowed_apps: ["*"],
+  }
+  const codes = new Map()
+  let mockAuthUrl = ""
+
+  try {
+    await withEphemeralServer(
+      () =>
+        http.createServer(async (req, res) => {
+          const u = new URL(req.url || "/", "http://127.0.0.1")
+          if (u.pathname === "/.well-known/jwks.json") {
+            res.writeHead(200, { "Content-Type": "application/json" })
+            res.end(JSON.stringify({ keys: [rsaJwk] }))
+            return
+          }
+          if (u.pathname === "/oauth/token" && req.method === "POST") {
+            const chunks = []
+            for await (const c of req) chunks.push(c)
+            const form = new URLSearchParams(Buffer.concat(chunks).toString("utf8"))
+            const entry = codes.get(form.get("code") || "")
+            if (!entry) {
+              res.writeHead(400, { "Content-Type": "application/json" })
+              res.end(JSON.stringify({ error: "invalid_grant", error_description: "Unknown code" }))
+              return
+            }
+            const challenge = crypto.createHash("sha256").update(form.get("code_verifier") || "").digest("base64url")
+            if (challenge !== entry.codeChallenge) {
+              res.writeHead(400, { "Content-Type": "application/json" })
+              res.end(JSON.stringify({ error: "invalid_grant", error_description: "PKCE mismatch" }))
+              return
+            }
+            codes.delete(form.get("code"))
+            const now = Math.floor(Date.now() / 1000)
+            const idToken = signIdToken({
+              iss: mockAuthUrl,
+              aud: "auth_spec_mock",
+              sub: entry.identity.sub,
+              email: entry.identity.email,
+              name: entry.identity.name,
+              groups: entry.identity.groups,
+              nonce: entry.nonce,
+              exp: now + 300,
+            })
+            res.writeHead(200, { "Content-Type": "application/json" })
+            res.end(JSON.stringify({
+              id_token: idToken,
+              access_token: `at_${b64u(JSON.stringify(entry.identity))}`,
+              token_type: "Bearer",
+            }))
+            return
+          }
+          if (u.pathname === "/oauth/userinfo") {
+            const bearer = String(req.headers.authorization || "").replace(/^Bearer\s+at_/i, "")
+            const identity = JSON.parse(Buffer.from(bearer, "base64url").toString("utf8"))
+            res.writeHead(200, { "Content-Type": "application/json" })
+            res.end(JSON.stringify({
+              sub: identity.sub,
+              email: identity.email,
+              name: identity.name,
+              groups: identity.groups,
+              allowed_apps: identity.allowed_apps,
+            }))
+            return
+          }
+          if (u.pathname === "/api/origin/verify" && req.method === "POST") {
+            res.writeHead(401, { "Content-Type": "application/json" })
+            res.end(JSON.stringify({ ok: false, error: "unauthorized" }))
+            return
+          }
+          res.writeHead(404)
+          res.end("not found")
+        }),
+      async authBaseUrl => {
+        mockAuthUrl = authBaseUrl
+        await withEphemeralServer(
+          () =>
+            createSpecServer({
+              projects: [
+                { slug: "spec", name: "spec", repoRoot: SPEC_ROOT, isSelf: true },
+                { slug: "auth", name: "auth", repoRoot: authProjectDir },
+              ],
+              sessionsFile,
+              authConfig: {
+                publicUrl: "https://spec.example.test",
+                authUrl: authBaseUrl,
+                authPublicUrl: authBaseUrl,
+                oidcClientId: "auth_spec_mock",
+                trustProxy: true,
+              },
+            }),
+          async specUrl => {
+            assert.equal((await fetch(`${specUrl}/health`)).status, 200)
+            const statusJson = await (await fetch(`${specUrl}/__auth/status?format=json`)).json()
+            assert.deepEqual(statusJson, {
+              authenticated: false,
+              mode: "oidc",
+              email: null,
+              displayName: null,
+              role: null,
+            })
+
+            // Non-HTML request to / and HTML request to /api/projects both fail closed with 401
+            assert.equal((await fetch(`${specUrl}/`, { headers: { Accept: "*/*" } })).status, 401)
+            assert.equal((await fetch(`${specUrl}/api/projects`, { headers: { Accept: "text/html" } })).status, 401)
+
+            // Browser HTML GET to /auth/ (project KB!) redirects to mock /oauth/authorize with PKCE S256
+            const startRes = await fetch(`${specUrl}/auth/`, {
+              headers: { Accept: "text/html" },
+              redirect: "manual",
+            })
+            assert.equal(startRes.status, 302)
+            const authLoc = new URL(startRes.headers.get("location"))
+            assert.equal(authLoc.origin, authBaseUrl)
+            assert.equal(authLoc.pathname, "/oauth/authorize")
+            assert.equal(authLoc.searchParams.get("code_challenge_method"), "S256")
+            assert.equal(authLoc.searchParams.get("redirect_uri"), `${specUrl}/__auth/callback`)
+            const setCookies = startRes.headers.getSetCookie()
+            const oidcCookie = setCookies.find(c => c.startsWith("spec_oidc="))
+            assert.ok(oidcCookie)
+            assert.match(oidcCookie, /Path=\/__auth/)
+            assert.match(oidcCookie, /HttpOnly/)
+            const oidcCookiePair = oidcCookie.split(";")[0]
+
+            // Issue authorization code and complete callback
+            codes.set("code-owner", {
+              codeChallenge: authLoc.searchParams.get("code_challenge"),
+              nonce: authLoc.searchParams.get("nonce"),
+              identity: nextIdentity,
+            })
+            const cbRes = await fetch(
+              `${specUrl}/__auth/callback?code=code-owner&state=${encodeURIComponent(authLoc.searchParams.get("state"))}`,
+              { headers: { Cookie: oidcCookiePair }, redirect: "manual" }
+            )
+            assert.equal(cbRes.status, 302)
+            assert.equal(cbRes.headers.get("location"), "/auth/")
+            const cbCookies = cbRes.headers.getSetCookie()
+            const clearOidc = cbCookies.find(c => c.startsWith("spec_oidc="))
+            const sidCookie = cbCookies.find(c => c.startsWith("spec_sid="))
+            assert.match(clearOidc, /Max-Age=0/)
+            assert.ok(sidCookie)
+            const sidPair = sidCookie.split(";")[0]
+
+            // Authenticated access to /auth/ KB, fleet /, and /api/projects
+            const authKbRes = await fetch(`${specUrl}/auth/`, { headers: { Cookie: sidPair } })
+            assert.equal(authKbRes.status, 200)
+            assert.match(await authKbRes.text(), /Auth Project KB/)
+
+            const fleetRes = await fetch(`${specUrl}/`, { headers: { Cookie: sidPair } })
+            assert.equal(fleetRes.status, 200)
+            const fleetHtml = await fleetRes.text()
+            assert.match(fleetHtml, /auth: OIDC/)
+            assert.match(fleetHtml, /action="\/__auth\/logout"/)
+
+            assert.equal((await fetch(`${specUrl}/api/projects`, { headers: { Cookie: sidPair } })).status, 200)
+
+            // Replaying state/code fails with 400
+            const replayRes = await fetch(
+              `${specUrl}/__auth/callback?code=code-owner&state=${encodeURIComponent(authLoc.searchParams.get("state"))}`,
+              { headers: { Cookie: oidcCookiePair }, redirect: "manual" }
+            )
+            assert.equal(replayRes.status, 400)
+
+            // Unauthorized member gets 403 and no spec_sid cookie
+            nextIdentity = {
+              sub: "member-1",
+              email: "member@example.com",
+              name: "Member",
+              groups: ["member"],
+              allowed_apps: ["other"],
+            }
+            const login2 = await fetch(`${specUrl}/__auth/login?return_to=/`, { redirect: "manual" })
+            const authLoc2 = new URL(login2.headers.get("location"))
+            const oidcCookie2 = login2.headers.getSetCookie().find(c => c.startsWith("spec_oidc=")).split(";")[0]
+            codes.set("code-member", {
+              codeChallenge: authLoc2.searchParams.get("code_challenge"),
+              nonce: authLoc2.searchParams.get("nonce"),
+              identity: nextIdentity,
+            })
+            const denyCb = await fetch(
+              `${specUrl}/__auth/callback?code=code-member&state=${encodeURIComponent(authLoc2.searchParams.get("state"))}`,
+              { headers: { Cookie: oidcCookie2 }, redirect: "manual" }
+            )
+            assert.equal(denyCb.status, 403)
+            assert.ok(!denyCb.headers.getSetCookie().some(c => c.startsWith("spec_sid=") && !c.includes("Max-Age=0")))
+
+            // Cross-origin logout rejected; same-origin logout revokes session
+            const badLogout = await fetch(`${specUrl}/__auth/logout`, {
+              method: "POST",
+              headers: { Cookie: sidPair, Origin: "https://evil.example" },
+            })
+            assert.equal(badLogout.status, 403)
+
+            const goodLogout = await fetch(`${specUrl}/__auth/logout`, {
+              method: "POST",
+              headers: { Cookie: sidPair, Origin: specUrl },
+              redirect: "manual",
+            })
+            assert.equal(goodLogout.status, 200)
+            assert.equal((await fetch(`${specUrl}/api/projects`, { headers: { Cookie: sidPair } })).status, 401)
+          }
+        )
       }
     )
   } finally {

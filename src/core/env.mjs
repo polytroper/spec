@@ -31,6 +31,12 @@ export function resolveBaseSpecFile(override = null) {
   return path.join(os.homedir(), ".config/spec/base-spec.md")
 }
 
+export function resolveSessionsFile(override = null) {
+  if (override) return path.resolve(override)
+  if (process.env.SPEC_SESSIONS_FILE) return path.resolve(process.env.SPEC_SESSIONS_FILE)
+  return path.join(os.homedir(), ".config/spec/sessions.json")
+}
+
 export function resolveScanDirs(override = null) {
   const raw = override !== null ? override : (process.env.SPEC_SCAN_DIRS || "")
   const list = Array.isArray(raw)

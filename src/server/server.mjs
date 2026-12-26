@@ -4,8 +4,28 @@ import path from "node:path"
 import { MAX_BASE_SPEC_BYTES, loadBaseSpec, resetBaseSpec, saveBaseSpec } from "../core/base_spec.mjs"
 import { authorizeRequest, inspectCloudflareTunnelStatus, loadAuthConfigFromEnv } from "../core/cloudflare.mjs"
 import { loadProjectsRegistry, loadDevRoutesRegistry, normalizeProject } from "../core/config.mjs"
-import { SPEC_ROOT, resolveAuditRegistryFile, resolveBaseSpecFile, resolveDevRoutesFile, resolveProjectsFile, resolveScanDirs } from "../core/env.mjs"
+import {
+  SPEC_ROOT,
+  resolveAuditRegistryFile,
+  resolveBaseSpecFile,
+  resolveDevRoutesFile,
+  resolveProjectsFile,
+  resolveScanDirs,
+  resolveSessionsFile,
+} from "../core/env.mjs"
 import { buildDocTree, readComments } from "../core/kb.mjs"
+import {
+  AUTH_ROUTE_PREFIX,
+  DEFAULT_SESSION_TTL_SEC,
+  OIDC_COOKIE,
+  SESSION_COOKIE,
+  buildLoginRedirect,
+  createOidcSessionStore,
+  formatCookie,
+  handleOidcCallback,
+  isRequestSecure,
+  parseCookies,
+} from "../core/oidc.mjs"
 import { discoverRepos, inspectRepo, isPathAllowed, onboardRepo } from "../core/onboard.mjs"
 import { listToolsCatalog } from "../core/tools.mjs"
 import { loadTheme } from "../theme/palette.mjs"
@@ -18,7 +38,39 @@ import {
   sendText,
   setSecurityHeaders,
 } from "./project_handler.mjs"
-import { renderBaseSpecHtml, renderFleetHtml, renderNotFoundHtml, renderSetupHtml } from "./render.mjs"
+import {
+  renderAuthStatusHtml,
+  renderBaseSpecHtml,
+  renderFleetHtml,
+  renderNotFoundHtml,
+  renderSetupHtml,
+} from "./render.mjs"
+
+function wantsHtml(req) {
+  return /\btext\/html\b/i.test(String(req?.headers?.accept || ""))
+}
+
+function wantsBrowserLoginRedirect(req, pathname, method) {
+  if (method !== "GET" && method !== "HEAD") return false
+  if (!wantsHtml(req)) return false
+  if (pathname.startsWith("/api/") || pathname === "/base.md" || pathname === "/base/raw") return false
+  if (pathname === "/setup/discover" || pathname === "/setup/inspect" || pathname === "/setup/onboard") return false
+  if (/^\/[^/]+\/(?:index\.json|llms\.txt|comments(?:\.json)?|base\.md|base\/raw|raw\/|asset\/)/i.test(pathname)) {
+    return false
+  }
+  return true
+}
+
+function sendRedirect(res, location, { status = 302, cookies = [], authActive = false } = {}) {
+  setSecurityHeaders(res, { authActive })
+  const headers = {
+    Location: location,
+    "Cache-Control": "no-store",
+  }
+  if (cookies.length) headers["Set-Cookie"] = cookies
+  res.writeHead(status, headers)
+  res.end()
+}
 
 export function createSpecServer({
   projects = null,
@@ -26,13 +78,27 @@ export function createSpecServer({
   auditRegistryFile = resolveAuditRegistryFile(),
   devRoutesFile = resolveDevRoutesFile(),
   baseSpecFile = resolveBaseSpecFile(),
+  sessionsFile = undefined,
+  sessionStore = null,
   scanDirs = resolveScanDirs(),
   authConfig = loadAuthConfigFromEnv(),
   selfRoot = SPEC_ROOT,
   theme = loadTheme(selfRoot),
 } = {}) {
   const startedAtMs = Date.now()
-  const authActive = Boolean((authConfig?.teamDomain && authConfig?.audience) || authConfig?.basicAuth)
+  const oidcEnabled = Boolean(authConfig?.oidcClientId && authConfig?.authUrl)
+  const authActive = Boolean(
+    oidcEnabled ||
+    authConfig?.authUrl ||
+    (authConfig?.teamDomain && authConfig?.audience) ||
+    authConfig?.basicAuth
+  )
+  const resolvedSessionsFile =
+    sessionsFile !== undefined
+      ? sessionsFile
+      : (authConfig?.sessionsFile || (oidcEnabled ? resolveSessionsFile() : null))
+  const oidcStore =
+    sessionStore || (oidcEnabled ? createOidcSessionStore({ sessionsFile: resolvedSessionsFile }) : null)
   const selfProject = normalizeProject({
     slug: "spec",
     name: "spec",
@@ -149,8 +215,232 @@ export function createSpecServer({
       return
     }
 
-    const auth = await authorizeRequest(req, authConfig)
+    // Built-in OIDC routes under /__auth/* (never collides with /auth/ project KB).
+    if (pathname === `${AUTH_ROUTE_PREFIX}/login`) {
+      if (method !== "GET" && method !== "HEAD") {
+        setSecurityHeaders(res, { authActive })
+        res.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" })
+        res.end("Method Not Allowed\n")
+        return
+      }
+      if (!oidcEnabled) {
+        sendText(
+          res,
+          404,
+          renderNotFoundHtml({ message: "OIDC sign-in is not configured.", backHref: "/", theme }),
+          "text/html; charset=utf-8",
+          { headOnly, authActive }
+        )
+        return
+      }
+      const login = buildLoginRedirect({
+        store: oidcStore,
+        authConfig,
+        req,
+        returnTo: urlObj.searchParams.get("return_to") || "/",
+      })
+      sendRedirect(res, login.location, { status: 302, cookies: login.cookies, authActive })
+      return
+    }
+
+    if (pathname === `${AUTH_ROUTE_PREFIX}/callback`) {
+      if (method !== "GET") {
+        setSecurityHeaders(res, { authActive })
+        res.writeHead(405, { Allow: "GET", "Content-Type": "text/plain; charset=utf-8" })
+        res.end("Method Not Allowed\n")
+        return
+      }
+      if (!oidcEnabled) {
+        sendText(
+          res,
+          404,
+          renderNotFoundHtml({ message: "OIDC sign-in is not configured.", backHref: "/", theme }),
+          "text/html; charset=utf-8",
+          { authActive }
+        )
+        return
+      }
+      const secure = isRequestSecure(req, authConfig)
+      const clearOidcCookie = formatCookie(OIDC_COOKIE, "", {
+        path: AUTH_ROUTE_PREFIX,
+        maxAge: 0,
+        secure,
+        sameSite: "Lax",
+      })
+      const result = await handleOidcCallback({
+        store: oidcStore,
+        authConfig,
+        req,
+        url: urlObj,
+        fetchImpl: authConfig.fetchAuth || fetch,
+      })
+      if (!result.ok) {
+        setSecurityHeaders(res, { authActive })
+        const html = renderAuthStatusHtml({
+          title: result.status === 403 ? "Access denied" : "Sign-in failed",
+          message: result.error || "Sign-in could not be completed.",
+          statusKind: "error",
+          actionHref: `${AUTH_ROUTE_PREFIX}/login`,
+          actionLabel: "Try again",
+          theme,
+        })
+        const buf = Buffer.from(html, "utf8")
+        res.writeHead(result.status || 401, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Content-Length": buf.length,
+          "Cache-Control": "no-store",
+          "Set-Cookie": clearOidcCookie,
+        })
+        res.end(buf)
+        return
+      }
+      const sessionCookie = formatCookie(SESSION_COOKIE, result.rawToken, {
+        path: "/",
+        maxAge: authConfig.sessionTtlSec || DEFAULT_SESSION_TTL_SEC,
+        secure,
+        sameSite: "Lax",
+      })
+      sendRedirect(res, result.returnTo || "/", {
+        status: 302,
+        cookies: [clearOidcCookie, sessionCookie],
+        authActive,
+      })
+      return
+    }
+
+    if (pathname === `${AUTH_ROUTE_PREFIX}/logout`) {
+      if (method !== "POST") {
+        setSecurityHeaders(res, { authActive })
+        res.writeHead(405, { Allow: "POST", "Content-Type": "text/plain; charset=utf-8" })
+        res.end("Method Not Allowed\n")
+        return
+      }
+      if (!isSameOriginRequest(req)) {
+        sendJson(res, 403, { error: "Cross-origin request rejected" }, { authActive })
+        return
+      }
+      const cookies = parseCookies(req.headers.cookie)
+      if (cookies[SESSION_COOKIE] && oidcStore) {
+        oidcStore.revokeSession(cookies[SESSION_COOKIE])
+      }
+      const clearSessionCookie = formatCookie(SESSION_COOKIE, "", {
+        path: "/",
+        maxAge: 0,
+        secure: isRequestSecure(req, authConfig),
+        sameSite: "Lax",
+      })
+      if (wantsHtml(req)) {
+        sendRedirect(res, `${AUTH_ROUTE_PREFIX}/status?signed_out=1`, {
+          status: 303,
+          cookies: [clearSessionCookie],
+          authActive,
+        })
+        return
+      }
+      setSecurityHeaders(res, { authActive })
+      const buf = Buffer.from(JSON.stringify({ ok: true }, null, 2) + "\n", "utf8")
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Length": buf.length,
+        "Cache-Control": "no-store",
+        "Set-Cookie": clearSessionCookie,
+      })
+      res.end(buf)
+      return
+    }
+
+    if (pathname === `${AUTH_ROUTE_PREFIX}/status`) {
+      if (method !== "GET" && method !== "HEAD") {
+        setSecurityHeaders(res, { authActive })
+        res.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" })
+        res.end("Method Not Allowed\n")
+        return
+      }
+      const statusAuth = await authorizeRequest(req, authConfig, { sessionStore: oidcStore })
+      const acceptJson =
+        urlObj.searchParams.get("format") === "json" ||
+        (/\bapplication\/json\b/i.test(String(req.headers.accept || "")) && !wantsHtml(req))
+      if (acceptJson) {
+        sendJson(
+          res,
+          200,
+          {
+            authenticated: Boolean(statusAuth.ok),
+            mode: statusAuth.ok ? statusAuth.mode : (oidcEnabled ? "oidc" : "none"),
+            email: statusAuth.email || null,
+            displayName: statusAuth.displayName || null,
+            role: statusAuth.role || null,
+          },
+          { headOnly, authActive }
+        )
+        return
+      }
+      const signedOut = urlObj.searchParams.get("signed_out") === "1"
+      const html = statusAuth.ok && statusAuth.mode !== "tunnel-open"
+        ? renderAuthStatusHtml({
+            title: "Signed in",
+            message: statusAuth.email || statusAuth.displayName || `Authenticated via ${statusAuth.mode}.`,
+            statusKind: "ok",
+            authenticated: true,
+            email: statusAuth.email || null,
+            displayName: statusAuth.displayName || null,
+            showSignOut: statusAuth.mode === "oidc",
+            actionHref: "/",
+            actionLabel: "Open console",
+            theme,
+          })
+        : statusAuth.mode === "tunnel-open"
+          ? renderAuthStatusHtml({
+              title: "Local mode",
+              message: "No authentication gate configured.",
+              statusKind: "info",
+              authenticated: false,
+              actionHref: "/",
+              actionLabel: "Open console",
+              theme,
+            })
+          : renderAuthStatusHtml({
+              title: signedOut ? "Signed out" : "Sign in required",
+              message: signedOut ? "Your session has been cleared." : "Authenticate to open the console.",
+              statusKind: "info",
+              authenticated: false,
+              actionHref: oidcEnabled ? `${AUTH_ROUTE_PREFIX}/login` : "/",
+              actionLabel: oidcEnabled ? "Sign in" : "Return home",
+              theme,
+            })
+      sendText(res, 200, html, "text/html; charset=utf-8", { headOnly, authActive })
+      return
+    }
+
+    const auth = await authorizeRequest(req, authConfig, { sessionStore: oidcStore })
     if (!auth.ok) {
+      if (oidcEnabled && auth.status === 401 && wantsBrowserLoginRedirect(req, pathname, method)) {
+        const login = buildLoginRedirect({
+          store: oidcStore,
+          authConfig,
+          req,
+          returnTo: `${pathname}${urlObj.search || ""}`,
+        })
+        sendRedirect(res, login.location, { status: 302, cookies: login.cookies, authActive })
+        return
+      }
+      if (oidcEnabled && auth.status === 403 && wantsHtml(req)) {
+        sendText(
+          res,
+          403,
+          renderAuthStatusHtml({
+            title: "Access denied",
+            message: auth.reason || "Account is not authorized for spec.",
+            statusKind: "error",
+            actionHref: `${AUTH_ROUTE_PREFIX}/status`,
+            actionLabel: "Account status",
+            theme,
+          }),
+          "text/html; charset=utf-8",
+          { headOnly, authActive }
+        )
+        return
+      }
       setSecurityHeaders(res, { authActive })
       const headers = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
       if (auth.mode === "basic") headers["WWW-Authenticate"] = 'Basic realm="spec"'
@@ -194,7 +484,7 @@ export function createSpecServer({
       sendText(
         res,
         200,
-        renderBaseSpecHtml({ baseSpec, theme }),
+        renderBaseSpecHtml({ baseSpec, theme, auth }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )
@@ -317,7 +607,7 @@ export function createSpecServer({
       sendText(
         res,
         200,
-        renderSetupHtml({ scanDirs, toolsCatalog: listToolsCatalog(), theme }),
+        renderSetupHtml({ scanDirs, toolsCatalog: listToolsCatalog(), theme, auth }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )
@@ -458,7 +748,7 @@ export function createSpecServer({
       sendText(
         res,
         200,
-        renderFleetHtml({ projects: summaries, theme, cfStatus }),
+        renderFleetHtml({ projects: summaries, theme, cfStatus, auth }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )

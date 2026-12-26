@@ -268,7 +268,7 @@ export function createProjectSpecHandler({
       sendText(
         res,
         200,
-        renderKbHtml({ project, tree, doc, basePath: bp, centralMode, theme, devPreviews }),
+        renderKbHtml({ project, tree, doc, basePath: bp, centralMode, theme, devPreviews, auth }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )
@@ -291,7 +291,7 @@ export function createProjectSpecHandler({
     sendText(
       res,
       200,
-      renderKbHtml({ project, tree, doc, basePath: bp, centralMode, theme, devPreviews }),
+      renderKbHtml({ project, tree, doc, basePath: bp, centralMode, theme, devPreviews, auth }),
       "text/html; charset=utf-8",
       { headOnly, authActive }
     )

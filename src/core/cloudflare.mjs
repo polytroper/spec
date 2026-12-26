@@ -1,23 +1,15 @@
 import crypto from "node:crypto"
 import fs from "node:fs"
+import path from "node:path"
+import {
+  DEFAULT_SESSION_TTL_SEC,
+  SESSION_COOKIE,
+  isUserAuthorizedForApp,
+  parseCookies,
+} from "./oidc.mjs"
 
 const JWKS_TTL_MS = 15 * 60 * 1000
 const jwksCache = new Map()
-
-function parseCookies(cookieHeader) {
-  const out = {}
-  if (typeof cookieHeader !== "string" || !cookieHeader) return out
-  for (const pair of cookieHeader.split(";")) {
-    const idx = pair.indexOf("=")
-    if (idx === -1) continue
-    const k = pair.slice(0, idx).trim()
-    const v = pair.slice(idx + 1).trim()
-    if (k) {
-      try { out[k] = decodeURIComponent(v) } catch { out[k] = v }
-    }
-  }
-  return out
-}
 
 function base64UrlDecode(str) {
   const padded = String(str || "").replace(/-/g, "+").replace(/_/g, "/")
@@ -233,51 +225,161 @@ export function verifyBasicAuth(authHeader, expected) {
 export function loadAuthConfigFromEnv(env = process.env) {
   const teamDomain = normalizeTeamDomain(env.SPEC_CF_ACCESS_TEAM_DOMAIN || "")
   const audience = String(env.SPEC_CF_ACCESS_AUD || "").trim()
-  const allowedEmails = String(env.SPEC_CF_ACCESS_EMAILS || "")
+  const emailParts = [env.SPEC_ALLOWED_EMAILS || "", env.SPEC_CF_ACCESS_EMAILS || ""]
+    .join(",")
     .split(",")
     .map(s => s.trim().toLowerCase())
     .filter(Boolean)
+  const allowedEmails = [...new Set(emailParts)]
   const basicAuth = String(env.SPEC_AUTH || "").trim()
   const authUrl = String(env.SPEC_AUTH_URL || env.AUTH_URL || "").trim().replace(/\/+$/, "")
-  const trustProxy = env.SPEC_TRUST_CLOUDFLARE === "1" || env.SPEC_TRUST_CLOUDFLARE === "true"
-  return { teamDomain, audience, allowedEmails, basicAuth, authUrl, trustProxy }
+  const authPublicUrl = String(env.SPEC_AUTH_PUBLIC_URL || env.AUTH_PUBLIC_URL || authUrl || "")
+    .trim()
+    .replace(/\/+$/, "")
+  const publicUrl = String(env.SPEC_PUBLIC_URL || "").trim().replace(/\/+$/, "")
+  const oidcClientId = String(env.SPEC_OIDC_CLIENT_ID || "").trim()
+  const oidcClientSecret = String(env.SPEC_OIDC_CLIENT_SECRET || "").trim()
+  const sessionsFile = String(env.SPEC_SESSIONS_FILE || "").trim()
+    ? path.resolve(String(env.SPEC_SESSIONS_FILE).trim())
+    : ""
+  const parsedTtl = Number(env.SPEC_SESSION_TTL_SEC)
+  const sessionTtlSec = Number.isFinite(parsedTtl) && parsedTtl > 0 ? Math.floor(parsedTtl) : DEFAULT_SESSION_TTL_SEC
+  const secureCookies = env.SPEC_SECURE_COOKIES === "1" || env.SPEC_SECURE_COOKIES === "true"
+  const trustProxy =
+    env.SPEC_TRUST_PROXY === "1" ||
+    env.SPEC_TRUST_PROXY === "true" ||
+    env.SPEC_TRUST_CLOUDFLARE === "1" ||
+    env.SPEC_TRUST_CLOUDFLARE === "true"
+  return {
+    teamDomain,
+    audience,
+    allowedEmails,
+    basicAuth,
+    authUrl,
+    authPublicUrl,
+    publicUrl,
+    oidcClientId,
+    oidcClientSecret,
+    sessionsFile,
+    sessionTtlSec,
+    secureCookies,
+    trustProxy,
+  }
 }
 
-export async function authorizeRequest(req, authConfig = {}) {
+export async function authorizeRequest(req, authConfig = {}, { sessionStore = null } = {}) {
   const {
     teamDomain = "",
     audience = "",
     allowedEmails = [],
     basicAuth = "",
     authUrl = "",
+    publicUrl = "",
+    oidcClientId = "",
     trustProxy = false,
     fetchJwks = defaultFetchJwks,
     fetchAuth = fetch,
     nowSec = Math.floor(Date.now() / 1000),
   } = authConfig || {}
 
+  const h = req?.headers || {}
+  const cookies = parseCookies(h.cookie)
   const cf = extractCloudflareContext(req, { trustProxy })
 
+  // 1. Local persisted OIDC session cookie (spec_sid).
+  if (sessionStore && cookies[SESSION_COOKIE]) {
+    const sess = sessionStore.lookupSession(cookies[SESSION_COOKIE])
+    if (sess) {
+      if (!isUserAuthorizedForApp(sess, { publicUrl, allowedEmails, appSlug: "spec" })) {
+        return {
+          ok: false,
+          mode: "oidc",
+          status: 403,
+          email: sess.email || null,
+          displayName: sess.displayName || null,
+          role: sess.role || null,
+          cf,
+          reason: "Account is not authorized for spec",
+        }
+      }
+      return {
+        ok: true,
+        mode: "oidc",
+        status: 200,
+        userId: sess.userId || null,
+        email: sess.email || null,
+        displayName: sess.displayName || null,
+        role: sess.role || null,
+        cf,
+        reason: null,
+      }
+    }
+  }
+
+  // 2. Delegated verification via auth (/api/origin/verify).
   if (authUrl) {
+    const hasPeerCred = Boolean(
+      cookies.auth_sid ||
+      (typeof h.authorization === "string" && h.authorization.startsWith("Bearer ")) ||
+      (typeof h["cf-access-jwt-assertion"] === "string" && h["cf-access-jwt-assertion"].trim())
+    )
+    if (oidcClientId && !hasPeerCred) {
+      return {
+        ok: false,
+        mode: "oidc",
+        status: 401,
+        email: null,
+        cf,
+        reason: "Authentication required",
+      }
+    }
+
     const forwardHeaders = {}
-    const h = req?.headers || {}
     for (const k of ["cookie", "authorization", "cf-access-jwt-assertion", "host", "x-forwarded-proto", "x-forwarded-host"]) {
       if (typeof h[k] === "string" && h[k]) forwardHeaders[k] = h[k]
+    }
+    let originHost = ""
+    if (publicUrl) {
+      try { originHost = new URL(publicUrl).hostname } catch {}
+    }
+    if (!originHost && cf.forwardedHost) {
+      const bare = cf.forwardedHost.split(":")[0].toLowerCase()
+      if (bare && bare !== "127.0.0.1" && bare !== "localhost") originHost = bare
     }
     try {
       const verifyRes = await fetchAuth(`${authUrl.replace(/\/+$/, "")}/api/origin/verify`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ headers: forwardHeaders, audience: audience || undefined }),
+        body: JSON.stringify({
+          headers: forwardHeaders,
+          audience: audience || undefined,
+          hostname: originHost || undefined,
+          app: "spec",
+        }),
         signal: AbortSignal.timeout(2500),
       })
       const data = await verifyRes.json().catch(() => null)
       if (verifyRes.ok && data?.ok) {
+        const allow = (allowedEmails || []).map(e => String(e).trim().toLowerCase()).filter(Boolean)
+        const email = data.email ? String(data.email).toLowerCase() : null
+        if (allow.length > 0 && (!email || !allow.includes(email))) {
+          return {
+            ok: false,
+            mode: oidcClientId ? "oidc" : (data.method || "auth"),
+            status: 403,
+            email,
+            cf,
+            reason: "Authenticated email is not in allowlist",
+          }
+        }
         return {
           ok: true,
           mode: data.method || "auth",
           status: 200,
-          email: data.email || null,
+          userId: data.userId || null,
+          email,
+          displayName: data.displayName || null,
+          role: data.role || null,
           cf,
           reason: null,
         }
@@ -285,7 +387,7 @@ export async function authorizeRequest(req, authConfig = {}) {
       if (verifyRes.status === 401 || verifyRes.status === 403) {
         return {
           ok: false,
-          mode: "auth",
+          mode: oidcClientId ? "oidc" : "auth",
           status: verifyRes.status,
           email: null,
           cf,
@@ -299,7 +401,7 @@ export async function authorizeRequest(req, authConfig = {}) {
     if (!(teamDomain && audience)) {
       return {
         ok: false,
-        mode: "auth",
+        mode: oidcClientId ? "oidc" : "auth",
         status: 401,
         email: null,
         cf,
@@ -373,12 +475,14 @@ export function inspectCloudflareTunnelStatus(authConfig = loadAuthConfigFromEnv
   } catch {
     configReadable = false
   }
+  const oidcEnabled = Boolean(authConfig.oidcClientId && authConfig.authUrl)
   const accessEnabled = Boolean(authConfig.teamDomain && authConfig.audience)
   const basicAuthEnabled = Boolean(authConfig.basicAuth)
   const authUrlEnabled = Boolean(authConfig.authUrl)
-  const authMode = authUrlEnabled ? "auth" : accessEnabled ? "cf-access" : basicAuthEnabled ? "basic" : "tunnel-open"
+  const authMode = oidcEnabled ? "oidc" : authUrlEnabled ? "auth" : accessEnabled ? "cf-access" : basicAuthEnabled ? "basic" : "tunnel-open"
   return {
     authMode,
+    oidcEnabled,
     authUrlEnabled,
     accessEnabled,
     teamDomain: authConfig.teamDomain || null,

@@ -14,3 +14,4 @@ Per-page, per-tab, and complex component specs for `spec`. Copy [`template.md`](
 | Create New Project tab | `/setup` (`#tab-new`) | tab | [setup/create-new-tab.md](setup/create-new-tab.md) |
 | Standard Base Spec | `/base` | page | [base-spec/README.md](base-spec/README.md) |
 | Base Spec Edit tab | `/base` (`#base-tab-edit`) | tab | [base-spec/editor-tab.md](base-spec/editor-tab.md) |
+| Auth Status & Callback | `/__auth/status` | page | [auth-status.md](auth-status.md) |
