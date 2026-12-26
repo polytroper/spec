@@ -402,7 +402,7 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme }) {
         <div class="field">
           <label for="setup-ownership">Ownership &amp; theme defaults</label>
           <select id="setup-ownership" class="select">
-            <option value="personal">Personal (defaults: spec, audit, palette)</option>
+            <option value="personal">Personal (defaults: spec, audit, palette, auth)</option>
             <option value="hackclub">Hack Club (defaults: spec only, custom theme)</option>
           </select>
         </div>

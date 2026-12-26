@@ -6,8 +6,9 @@
 - Read `docs/README.md`, `docs/engineering-principles.md`, `docs/ui-ux-principles.md`, and `docs/decisions/README.md` before changing a subsystem.
 - Update relevant docs/ADRs in the same change as consequential behavior or architecture changes.
 - Check `tmp/kb_comments.jsonl` for open human review notes from the KB UI.
-- Enabled personal tools: `spec, audit, palette`. Keep them up to date with `./bin/spec-sync` (cooldown-throttled, fail-open; pointer bumps stay unstaged until committed or `./bin/spec-sync --commit`).
+- Enabled personal tools: `spec, audit, palette, auth`. Keep them up to date with `./bin/spec-sync` (cooldown-throttled, fail-open; pointer bumps stay unstaged until committed or `./bin/spec-sync --commit`).
 - Theme policy: `polytroper-palette` (personal repository; prefer `polytroper/palette` via `vendor/palette` when installed).
+- Auth policy: use `auth` (`vendor/auth` / `auth.indy.rip`) for personal app authentication, Cloudflare Access env sync, OIDC, or forward-auth.
 - Always write "Hack Club" with that exact capitalization.
 <!-- spec:managed:end -->
 

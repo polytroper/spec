@@ -314,6 +314,9 @@ function renderManagedAgentsBlock({ name, tools, ownership, themePolicy }) {
   const paletteLine = ownership === "hackclub"
     ? "- Theme policy: `project-custom` (Hack Club repository; do not force personal palette)."
     : `- Theme policy: \`${themePolicy}\` (personal repository; prefer \`polytroper/palette\` via \`vendor/palette\` when installed).`
+  const authLine = ownership !== "hackclub" && tools.includes("auth")
+    ? "- Auth policy: use `auth` (`vendor/auth` / `auth.indy.rip`) for personal app authentication, Cloudflare Access env sync, OIDC, or forward-auth."
+    : null
   return [
     MANAGED_START,
     `## spec Knowledgebase & Personal Tools (${name})`,
@@ -324,6 +327,7 @@ function renderManagedAgentsBlock({ name, tools, ownership, themePolicy }) {
     `- Enabled personal tools: \`${toolList}\`. Keep them up to date with \`./bin/spec-sync\` (cooldown-throttled, fail-open; pointer bumps stay unstaged until committed or \`./bin/spec-sync --commit\`).`,
     "- Dev server contract: honor `PORT` and `HOST`, serve cleanly from `/` with `/~/spec/` mounted in dev, and respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` so any reverse proxy can expose branch previews automatically.",
     paletteLine,
+    ...(authLine ? [authLine] : []),
     "- Always write \"Hack Club\" with that exact capitalization.",
     MANAGED_END,
   ].join("\n")
@@ -547,7 +551,7 @@ export function onboardRepo({
   )
   writeIfMissing(
     "docs/engineering-principles.md",
-    `# Engineering Principles\n\n1. Keep architecture decisions documented in [decisions/](decisions/README.md).\n2. Serve project docs in development at \`/~/spec/\` via \`${inspection.stack.adapter}\`.\n3. Follow the portable Dev Server Contract: honor \`PORT\` and \`HOST\`, serve cleanly from \`/\` (avoid hardcoded subpath prefixes), mount \`/~/spec/\` in dev, and respect \`DEV_ALLOWED_HOSTS\`, \`X-Forwarded-Host\`, and \`X-Forwarded-Proto\`.\n4. Keep enabled personal tools (${tools.join(", ")}) updated via \`./bin/spec-sync\`.\n`
+    `# Engineering Principles\n\n1. Keep architecture decisions documented in [decisions/](decisions/README.md).\n2. Serve project docs in development at \`/~/spec/\` via \`${inspection.stack.adapter}\`.\n3. Follow the portable Dev Server Contract: honor \`PORT\` and \`HOST\`, serve cleanly from \`/\` (avoid hardcoded subpath prefixes), mount \`/~/spec/\` in dev, and respect \`DEV_ALLOWED_HOSTS\`, \`X-Forwarded-Host\`, and \`X-Forwarded-Proto\`.\n4. Keep enabled personal tools (${tools.join(", ")}) updated via \`./bin/spec-sync\`.\n${ownership !== "hackclub" && tools.includes("auth") ? "5. Use `auth` (`vendor/auth/adapters/node-auth.mjs` or OIDC) for fail-closed origin authentication.\n" : ""}`
   )
   writeIfMissing(
     "docs/ui-ux-principles.md",
@@ -617,6 +621,7 @@ export function onboardRepo({
       const def = PERSONAL_TOOLS[toolId]
       if (!def) continue
       if (path.resolve(absRoot) === path.resolve(specRoot) && toolId === "spec") continue
+      if (slug === toolId) continue
       if (existingSubs.has(def.submodulePath) || fs.existsSync(path.join(absRoot, def.submodulePath, ".git"))) {
         preserved.push(def.submodulePath)
         continue

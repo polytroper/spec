@@ -39,6 +39,16 @@ export const PERSONAL_TOOLS = {
     defaultHackClub: false,
     description: "Personal dark color token palette submodule.",
   },
+  auth: {
+    id: "auth",
+    name: "auth",
+    repoUrl: "https://github.com/polytroper/auth.git",
+    submodulePath: "vendor/auth",
+    visibility: "private",
+    defaultPersonal: true,
+    defaultHackClub: false,
+    description: "Personal Cloudflare Access control plane, origin JWT/env sync, WebAuthn passkey SSO, OIDC 1.0, and forward-auth.",
+  },
 }
 
 export const PERSONAL_TOOL_IDS = Object.keys(PERSONAL_TOOLS)

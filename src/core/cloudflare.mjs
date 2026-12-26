@@ -238,8 +238,9 @@ export function loadAuthConfigFromEnv(env = process.env) {
     .map(s => s.trim().toLowerCase())
     .filter(Boolean)
   const basicAuth = String(env.SPEC_AUTH || "").trim()
+  const authUrl = String(env.SPEC_AUTH_URL || env.AUTH_URL || "").trim().replace(/\/+$/, "")
   const trustProxy = env.SPEC_TRUST_CLOUDFLARE === "1" || env.SPEC_TRUST_CLOUDFLARE === "true"
-  return { teamDomain, audience, allowedEmails, basicAuth, trustProxy }
+  return { teamDomain, audience, allowedEmails, basicAuth, authUrl, trustProxy }
 }
 
 export async function authorizeRequest(req, authConfig = {}) {
@@ -248,12 +249,64 @@ export async function authorizeRequest(req, authConfig = {}) {
     audience = "",
     allowedEmails = [],
     basicAuth = "",
+    authUrl = "",
     trustProxy = false,
     fetchJwks = defaultFetchJwks,
+    fetchAuth = fetch,
     nowSec = Math.floor(Date.now() / 1000),
   } = authConfig || {}
 
   const cf = extractCloudflareContext(req, { trustProxy })
+
+  if (authUrl) {
+    const forwardHeaders = {}
+    const h = req?.headers || {}
+    for (const k of ["cookie", "authorization", "cf-access-jwt-assertion", "host", "x-forwarded-proto", "x-forwarded-host"]) {
+      if (typeof h[k] === "string" && h[k]) forwardHeaders[k] = h[k]
+    }
+    try {
+      const verifyRes = await fetchAuth(`${authUrl.replace(/\/+$/, "")}/api/origin/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ headers: forwardHeaders, audience: audience || undefined }),
+        signal: AbortSignal.timeout(2500),
+      })
+      const data = await verifyRes.json().catch(() => null)
+      if (verifyRes.ok && data?.ok) {
+        return {
+          ok: true,
+          mode: data.method || "auth",
+          status: 200,
+          email: data.email || null,
+          cf,
+          reason: null,
+        }
+      }
+      if (verifyRes.status === 401 || verifyRes.status === 403) {
+        return {
+          ok: false,
+          mode: "auth",
+          status: verifyRes.status,
+          email: null,
+          cf,
+          reason: data?.error || "Authentication required",
+        }
+      }
+      // Fall through only on 5xx if local CF Access verification is configured.
+    } catch {
+      // Fall through to local CF Access JWT verification if configured, else fail closed.
+    }
+    if (!(teamDomain && audience)) {
+      return {
+        ok: false,
+        mode: "auth",
+        status: 401,
+        email: null,
+        cf,
+        reason: "Auth service unavailable",
+      }
+    }
+  }
 
   if (teamDomain && audience) {
     if (!cf.accessJwt) {
@@ -322,9 +375,11 @@ export function inspectCloudflareTunnelStatus(authConfig = loadAuthConfigFromEnv
   }
   const accessEnabled = Boolean(authConfig.teamDomain && authConfig.audience)
   const basicAuthEnabled = Boolean(authConfig.basicAuth)
-  const authMode = accessEnabled ? "cf-access" : basicAuthEnabled ? "basic" : "tunnel-open"
+  const authUrlEnabled = Boolean(authConfig.authUrl)
+  const authMode = authUrlEnabled ? "auth" : accessEnabled ? "cf-access" : basicAuthEnabled ? "basic" : "tunnel-open"
   return {
     authMode,
+    authUrlEnabled,
     accessEnabled,
     teamDomain: authConfig.teamDomain || null,
     allowedEmailsCount: (authConfig.allowedEmails || []).length,

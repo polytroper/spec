@@ -114,3 +114,65 @@ test("authorizeRequest fails closed without JWT and ignores spoofed email header
   assert.equal(verifyBasicAuth(`Basic ${Buffer.from("u:p").toString("base64")}`, "u:p"), true)
   assert.equal(verifyBasicAuth(`Basic ${Buffer.from("u:x").toString("base64")}`, "u:p"), false)
 })
+
+test("authorizeRequest delegates to authUrl, fails closed on 401, and falls back to local CF JWT on error", async () => {
+  clearJwksCache()
+  const okRes = await authorizeRequest(
+    { headers: { authorization: "Bearer test-jwt" }, socket: {} },
+    {
+      authUrl: "http://127.0.0.1:4140",
+      fetchAuth: async (url, init) => {
+        assert.equal(url, "http://127.0.0.1:4140/api/origin/verify")
+        const body = JSON.parse(init.body)
+        assert.equal(body.headers.authorization, "Bearer test-jwt")
+        return new Response(JSON.stringify({ ok: true, method: "oidc-bearer", email: "owner@example.com" }), { status: 200 })
+      },
+    }
+  )
+  assert.equal(okRes.ok, true)
+  assert.equal(okRes.mode, "oidc-bearer")
+  assert.equal(okRes.email, "owner@example.com")
+
+  const denyRes = await authorizeRequest(
+    { headers: {}, socket: {} },
+    {
+      authUrl: "http://127.0.0.1:4140",
+      fetchAuth: async () => new Response(JSON.stringify({ ok: false, error: "denied" }), { status: 401 }),
+    }
+  )
+  assert.equal(denyRes.ok, false)
+  assert.equal(denyRes.status, 401)
+
+  const downRes = await authorizeRequest(
+    { headers: {}, socket: {} },
+    {
+      authUrl: "http://127.0.0.1:4140",
+      fetchAuth: async () => { throw new Error("ECONNREFUSED") },
+    }
+  )
+  assert.equal(downRes.ok, false)
+  assert.equal(downRes.status, 401)
+
+  const rsa = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 })
+  const rsaJwk = { ...rsa.publicKey.export({ format: "jwk" }), kid: "fb-1", alg: "RS256" }
+  const now = 1700000000
+  const cfToken = signJwt({
+    alg: "RS256",
+    kid: "fb-1",
+    privateKey: rsa.privateKey,
+    payload: { iss: "https://team.cloudflareaccess.com", aud: ["aud-fb"], email: "owner@example.com", exp: now + 300 },
+  })
+  const fallbackRes = await authorizeRequest(
+    { headers: { "cf-access-jwt-assertion": cfToken }, socket: {} },
+    {
+      authUrl: "http://127.0.0.1:4140",
+      teamDomain: "team.cloudflareaccess.com",
+      audience: "aud-fb",
+      fetchAuth: async () => { throw new Error("ECONNREFUSED") },
+      fetchJwks: async () => ({ keys: [rsaJwk] }),
+      nowSec: now,
+    }
+  )
+  assert.equal(fallbackRes.ok, true)
+  assert.equal(fallbackRes.mode, "cf-access")
+})
