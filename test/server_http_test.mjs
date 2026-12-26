@@ -9,7 +9,7 @@ import { createSpecMiddleware } from "../adapters/node.mjs"
 import { SPEC_ROOT, withEphemeralServer } from "../src/core/env.mjs"
 import { createDevSpecServer, createSpecServer } from "../src/server/server.mjs"
 
-test("central server serves fleet, /spec/, /~/spec/, /%7E/spec/, comments CRUD, CSRF, /setup, and security checks", async () => {
+test("central server serves fleet, /spec/, redirects legacy /~/spec/ -> /spec/, comments CRUD, CSRF, /setup, and security checks", async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "spec-http-test-"))
   const scanDir = path.join(tmp, "projects")
   const sampleRepo = path.join(scanDir, "sample-repo")
@@ -58,14 +58,16 @@ test("central server serves fleet, /spec/, /~/spec/, /%7E/spec/, comments CRUD, 
         assert.equal(redir1.headers.get("location"), "/spec/")
 
         const redir2 = await fetch(`${baseUrl}/~/spec`, { redirect: "manual" })
-        assert.equal(redir2.status, 302)
-        assert.equal(redir2.headers.get("location"), "/~/spec/")
+        assert.equal(redir2.status, 301)
+        assert.equal(redir2.headers.get("location"), "/spec/")
 
-        for (const p of ["/spec/", "/~/spec/", "/%7E/spec/"]) {
-          const r = await fetch(`${baseUrl}${p}`)
-          assert.equal(r.status, 200, `${p} returned ${r.status}`)
-          assert.match(await r.text(), /Welcome to/)
-        }
+        const redir3 = await fetch(`${baseUrl}/%7E/spec/llms.txt`, { redirect: "manual" })
+        assert.equal(redir3.status, 301)
+        assert.equal(redir3.headers.get("location"), "/spec/llms.txt")
+
+        const r = await fetch(`${baseUrl}/spec/`)
+        assert.equal(r.status, 200, `/spec/ returned ${r.status}`)
+        assert.match(await r.text(), /Welcome to/)
 
         const idx = await (await fetch(`${baseUrl}/spec/index.json`)).json()
         assert.ok(idx.totalDocs >= 8)
@@ -83,7 +85,7 @@ test("central server serves fleet, /spec/, /~/spec/, /%7E/spec/, comments CRUD, 
         assert.equal(csrfRes.status, 403)
 
         // Same-origin comment CRUD
-        const created = await fetch(`${baseUrl}/~/spec/comments`, {
+        const created = await fetch(`${baseUrl}/spec/comments`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Origin: baseUrl },
           body: JSON.stringify({ path: "README.md", quote: "dual-serving", body: "Looks great" }),
@@ -171,20 +173,20 @@ test("central server serves fleet, /spec/, /~/spec/, /%7E/spec/, comments CRUD, 
   }
 })
 
-test("dev server and Node middleware dual-serve /~/spec/", async () => {
+test("dev server and Node middleware dual-serve /spec/", async () => {
   await withEphemeralServer(
-    () => createDevSpecServer({ rootDir: SPEC_ROOT, basePath: "/~/spec" }),
+    () => createDevSpecServer({ rootDir: SPEC_ROOT }),
     async baseUrl => {
       assert.equal((await fetch(`${baseUrl}/health`)).status, 200)
       const rootRedir = await fetch(`${baseUrl}/`, { redirect: "manual" })
       assert.equal(rootRedir.status, 302)
-      assert.equal(rootRedir.headers.get("location"), "/~/spec/")
-      assert.equal((await fetch(`${baseUrl}/~/spec/`)).status, 200)
-      assert.equal((await fetch(`${baseUrl}/%7E/spec/llms.txt`)).status, 200)
+      assert.equal(rootRedir.headers.get("location"), "/spec/")
+      assert.equal((await fetch(`${baseUrl}/spec/`)).status, 200)
+      assert.equal((await fetch(`${baseUrl}/spec/llms.txt`)).status, 200)
     }
   )
 
-  const mw = createSpecMiddleware({ rootDir: SPEC_ROOT, basePath: "/~/spec", autoSync: false })
+  const mw = createSpecMiddleware({ rootDir: SPEC_ROOT, autoSync: false })
   await withEphemeralServer(
     () =>
       http.createServer((req, res) => {
@@ -195,8 +197,8 @@ test("dev server and Node middleware dual-serve /~/spec/", async () => {
       }),
     async baseUrl => {
       assert.equal(await (await fetch(`${baseUrl}/app`)).text(), "host-app-ok")
-      assert.equal((await fetch(`${baseUrl}/~/spec/`)).status, 200)
-      assert.equal((await fetch(`${baseUrl}/%7E/spec/index.json`)).status, 200)
+      assert.equal((await fetch(`${baseUrl}/spec/`)).status, 200)
+      assert.equal((await fetch(`${baseUrl}/spec/index.json`)).status, 200)
     }
   )
 })
@@ -362,7 +364,7 @@ test("Standard Base Spec view, raw markdown, editor CRUD, reset, CSRF, single H1
 
         const rawDefault = await (await fetch(`${baseUrl}/base.md`)).text()
         assert.match(rawDefault, /Clear, concise, sleek pages/)
-        assert.equal(await (await fetch(`${baseUrl}/~/spec/base.md`)).text(), rawDefault)
+        assert.equal(await (await fetch(`${baseUrl}/spec/base.md`)).text(), rawDefault)
 
         const idx = await (await fetch(`${baseUrl}/spec/index.json`)).json()
         assert.equal(idx.baseSpecUrl, "/base.md")
@@ -409,7 +411,7 @@ test("Standard Base Spec view, raw markdown, editor CRUD, reset, CSRF, single H1
         assert.equal(saved.customized, true)
 
         assert.equal(await (await fetch(`${baseUrl}/base.md`)).text(), customMd)
-        assert.equal(await (await fetch(`${baseUrl}/~/spec/base.md`)).text(), customMd)
+        assert.equal(await (await fetch(`${baseUrl}/spec/base.md`)).text(), customMd)
         const customPageHtml = await (await fetch(`${baseUrl}/base`)).text()
         assert.equal((customPageHtml.match(/<h1\b/gi) || []).length, 1)
         assert.match(customPageHtml, /Keep UI sleek\./)

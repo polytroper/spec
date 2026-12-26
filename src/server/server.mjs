@@ -159,12 +159,13 @@ export function createSpecServer({
       return
     }
 
-    // Dual-serve spec's own KB at /~/spec/ (and normalize /%7E/spec/)
+    // Redirect legacy /~/spec (and /%7E/spec/) URLs permanently to /spec/
     if (pathname === "/~/spec" || pathname.startsWith("/~/spec/")) {
-      const subPath = pathname === "/~/spec" ? "" : pathname.slice("/~/spec".length)
-      const selfProj = activeProjects.find(p => p.slug === "spec") || selfProject
-      const devPreviews = loadDevRoutesRegistry(devRoutesFile).get(selfProj.slug) || []
-      await getHandler(selfProj, "/~/spec")(req, res, { subPath, auth, devPreviews })
+      const rest = pathname === "/~/spec" ? "/" : pathname.slice("/~/spec".length)
+      const qs = urlObj.search || ""
+      setSecurityHeaders(res, { authActive })
+      res.writeHead(301, { Location: `/spec${rest}${qs}` })
+      res.end()
       return
     }
 
@@ -497,12 +498,12 @@ export function createSpecServer({
 
 export function createDevSpecServer({
   rootDir = process.cwd(),
-  basePath = "/~/spec",
+  basePath = "/spec",
   baseSpecFile = resolveBaseSpecFile(),
   theme = loadTheme(),
 } = {}) {
   const absRoot = path.resolve(rootDir)
-  const bp = String(basePath || "/~/spec").replace(/\/+$/, "")
+  const bp = String(basePath || "/spec").replace(/\/+$/, "")
   const project = normalizeProject({ repoRoot: absRoot }, { defaultRoot: absRoot })
   const handler = createProjectSpecHandler({
     project,

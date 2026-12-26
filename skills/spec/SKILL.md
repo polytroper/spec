@@ -20,9 +20,9 @@ description: >-
    - Keep `<!-- sources: ... -->` comments accurate on every guide under `docs/ui/` (except `MAINTAINING.md`).
    - Update `docs/ui/screenshots.manifest.json` when UI screenshots change.
 3. **Dual-serving & AI endpoints**:
-   - In dev, browse `/~/spec/` (plus `/~/spec/index.json`, `/~/spec/llms.txt`, `/~/spec/raw/<path>.md`, `/~/spec/comments.json`).
+   - In dev, browse `/spec/` (plus `/spec/index.json`, `/spec/llms.txt`, `/spec/raw/<path>.md`, `/spec/comments.json`).
    - On the central console, browse `/<slug>/`, `/base` (edit the shared Base Standard Spec), and `/setup` to onboard or create projects.
-   - Follow the portable dev-server contract: honor `PORT`/`HOST`, serve cleanly from `/`, mount `/~/spec/`, and respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` (optional `dev` block in `spec.config.json`).
+   - Follow the portable dev-server contract: honor `PORT`/`HOST`, serve cleanly from `/`, mount `/spec/`, and respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` (optional `dev` block in `spec.config.json`).
 4. **Personal tools sync**:
    - Run `./bin/spec-sync` to pull latest `vendor/<tool>` submodules (`spec`, `audit`, `design`, `auth` — cooldown-throttled, fail-open, leaves bumps unstaged).
    - Use `./bin/spec-sync --check` to inspect outdated tools or `./bin/spec-sync --commit` to commit pointer bumps explicitly.

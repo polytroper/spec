@@ -1,12 +1,12 @@
 import { createSpecMiddleware } from "./node.mjs"
 
 /**
- * Vite dev-server plugin mounting the project's spec KB under /~/spec/.
+ * Vite dev-server plugin mounting the project's spec KB under /spec/.
  * Dev-only (configureServer is never invoked during production builds).
  */
 export function specVitePlugin({
   rootDir = process.cwd(),
-  basePath = "/~/spec",
+  basePath = "/spec",
   autoSync = true,
 } = {}) {
   return {

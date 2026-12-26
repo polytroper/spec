@@ -34,7 +34,7 @@ function printHelp() {
 
 Commands:
   serve                        Start central multi-project KB server (default 127.0.0.1:4120)
-  dev                          Start single-project /~/spec/ dev server (runs fail-open sync on boot)
+  dev                          Start single-project /spec/ dev server (runs fail-open sync on boot)
   list                         List docs in a project KB (index.json shape or plain text)
   read <docPath>               Print raw markdown for a document inside docs/
   comments                     List KB review comments from tmp/kb_comments.jsonl
@@ -49,7 +49,7 @@ Commands:
 
 Options:
   --dir=PATH                   Target project directory (default: cwd)
-  --base-path=PATH             URL base path for dev mode (default: /~/spec)
+  --base-path=PATH             URL base path for dev mode (default: /spec)
   --host=HOST                  Bind address for serve/dev (default: 127.0.0.1)
   --port=PORT                  Bind port for serve/dev (serve: 4120, dev: 4121)
   --projects=PATH              Override ~/.config/spec/projects.json path
@@ -105,7 +105,7 @@ async function main() {
     process.once("SIGINT", () => shutdown("SIGINT"))
     process.once("SIGTERM", () => shutdown("SIGTERM"))
     server.listen(port, host, () => {
-      console.log(`[spec] Listening on http://${host}:${port} (self KB at /~/spec/, setup at /setup)`)
+      console.log(`[spec] Listening on http://${host}:${port} (self KB at /spec/, setup at /setup)`)
     })
     return
   }
@@ -114,7 +114,7 @@ async function main() {
     const rootDir = path.resolve(typeof flags.dir === "string" ? flags.dir : process.cwd())
     const host = typeof flags.host === "string" ? flags.host : (process.env.SPEC_HOST || "127.0.0.1")
     const port = Number(typeof flags.port === "string" ? flags.port : (process.env.SPEC_DEV_PORT || 4121))
-    const basePath = typeof flags["base-path"] === "string" ? flags["base-path"] : "/~/spec"
+    const basePath = typeof flags["base-path"] === "string" ? flags["base-path"] : "/spec"
     if (!flags["no-sync"] && !process.env.SPEC_SKIP_SYNC) {
       syncTools({ rootDir, quiet: true })
     }
@@ -298,7 +298,7 @@ async function main() {
   const project = loadProjectFromFlags(flags)
 
   if (cmd === "list") {
-    const basePath = typeof flags["base-path"] === "string" ? flags["base-path"] : "/~/spec"
+    const basePath = typeof flags["base-path"] === "string" ? flags["base-path"] : "/spec"
     const idx = buildKbIndex(project, { basePath })
     if (flags.json) {
       console.log(JSON.stringify(idx, null, 2))

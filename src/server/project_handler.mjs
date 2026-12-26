@@ -109,14 +109,14 @@ export function normalizeEncodedTilde(rawPath) {
 
 export function createProjectSpecHandler({
   project,
-  basePath = "/~/spec",
+  basePath = "/spec",
   centralMode = false,
   theme = loadTheme(),
   authActive = false,
   baseSpecFile = resolveBaseSpecFile(),
   specRoot = SPEC_ROOT,
 } = {}) {
-  const bp = String(basePath || "/~/spec").replace(/\/+$/, "")
+  const bp = String(basePath || "/spec").replace(/\/+$/, "")
 
   return async function handleProjectRequest(req, res, { subPath = null, auth = null, devPreviews = [] } = {}) {
     const method = req.method || "GET"

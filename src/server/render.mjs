@@ -73,7 +73,7 @@ function renderTreeNode(node, { currentPath, openCounts, basePath, depth = 0 }) 
 export function renderFleetHtml({ projects = [], theme, cfStatus = null, version = "0.1.0" }) {
   const rightLinks = [
     { href: "/base", label: "Base spec" },
-    { href: "/~/spec/", label: "/~/spec/" },
+    { href: "/spec/", label: "/spec/" },
     { href: "/setup", label: "+ Setup", accent: true },
   ]
   const cardsHtml = projects.length
@@ -157,7 +157,7 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, version
 
   <footer class="site-footer">
     <span>spec v${escapeHtml(version)} · zero-dependency Node ESM</span>
-    <span><a href="/~/spec/">self spec (/~/spec/)</a> · <a href="/~/spec/llms.txt">llms.txt</a> · <a href="/api/projects">api/projects</a></span>
+    <span><a href="/spec/">self spec (/spec/)</a> · <a href="/spec/llms.txt">llms.txt</a> · <a href="/api/projects">api/projects</a></span>
   </footer>
 </main>`
 
@@ -169,7 +169,7 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, version
   })
 }
 
-export function renderKbHtml({ project, tree, doc, basePath = "/~/spec", centralMode = false, theme, devPreviews = [] }) {
+export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMode = false, theme, devPreviews = [] }) {
   const bp = basePath.replace(/\/+$/, "")
   const homeHref = `${bp}/`
   const currentPath = doc?.path || ""
@@ -327,7 +327,7 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme }) {
   const rightLinks = [
     { href: "/", label: "All projects" },
     { href: "/base", label: "Base spec" },
-    { href: "/~/spec/", label: "/~/spec/" },
+    { href: "/spec/", label: "/spec/" },
   ]
   const toolCheckboxes = toolsCatalog
     .map(t => {

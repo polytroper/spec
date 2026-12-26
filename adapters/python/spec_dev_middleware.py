@@ -1,4 +1,4 @@
-"""Dev-only WSGI middleware that auto-starts `spec dev` and proxies /~/spec/."""
+"""Dev-only WSGI middleware that auto-starts `spec dev` and proxies /spec/."""
 
 import os
 import re
@@ -13,9 +13,9 @@ _TILDE_RE = re.compile(r"^/%7[eE](?=/|$)")
 
 
 class SpecDevMiddleware:
-    """Wrap any WSGI app (Flask, Django, FastAPI-via-WSGI) to serve /~/spec/ locally."""
+    """Wrap any WSGI app (Flask, Django, FastAPI-via-WSGI) to serve /spec/ locally."""
 
-    def __init__(self, app, root_dir=".", base_path="/~/spec", port=4121, auto_sync=True):
+    def __init__(self, app, root_dir=".", base_path="/spec", port=4121, auto_sync=True):
         self.app = app
         self.root_dir = os.path.abspath(root_dir)
         self.base_path = base_path.rstrip("/")

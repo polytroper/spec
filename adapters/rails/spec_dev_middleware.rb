@@ -3,10 +3,10 @@
 require "net/http"
 require "uri"
 
-# Rack dev-only middleware that auto-starts `spec dev` and proxies /~/spec/ (and /%7E/spec/).
+# Rack dev-only middleware that auto-starts `spec dev` and proxies /spec/.
 # Intended for development environments only (e.g. config/environments/development.rb).
 class SpecDevMiddleware
-  def initialize(app, root: Dir.pwd, base_path: "/~/spec", port: 4121, auto_sync: true)
+  def initialize(app, root: Dir.pwd, base_path: "/spec", port: 4121, auto_sync: true)
     @app = app
     @root = root.to_s
     @base_path = base_path.sub(%r{/+\z}, "")

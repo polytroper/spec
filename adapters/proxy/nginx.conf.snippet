@@ -1,8 +1,8 @@
-# nginx dev reverse-proxy snippet for dual-serving /~/spec/ alongside any project dev URL.
+# nginx dev reverse-proxy snippet for dual-serving /spec/ alongside any project dev URL.
 # Start the local KB server with:
-#   spec dev --dir . --base-path /~/spec --port 4121
+#   spec dev --dir . --base-path /spec --port 4121
 
-location ~ ^/(?:~|%7[eE])/spec(?:/|$) {
+location ~ ^/spec(?:/|$) {
     proxy_pass http://127.0.0.1:4121;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;

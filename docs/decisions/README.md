@@ -5,7 +5,7 @@ One file per consequential choice. Supersede, don't rewrite.
 | ADR | Status | Summary |
 | --- | --- | --- |
 | [0001](0001-zero-dependency-public-core-and-host-registry.md) | accepted | Keep `spec` zero-dependency and public with host registries outside the repo |
-| [0002](0002-dual-serving-and-dev-adapters.md) | accepted | Dual-serve KBs on central console and embeddable `/~/spec/` dev routes |
+| [0002](0002-dual-serving-and-dev-adapters.md) | accepted | Dual-serve KBs on central console and embeddable `/spec/` dev routes |
 | [0003](0003-jsonl-comments-and-ai-endpoints.md) | accepted | Store human comments in `tmp/kb_comments.jsonl` alongside AI-first endpoints |
 | [0004](0004-cooldown-fail-open-personal-tool-sync.md) | accepted | Sync `vendor/<tool>` submodules cooldown-throttled, fail-open, and unstaged |
 | [0005](0005-palette-submodule-and-neutral-fallback.md) | superseded by [0008](0008-adopt-design-and-deprecate-palette.md) | Use `vendor/palette` with an independent WCAG AA dark fallback theme |

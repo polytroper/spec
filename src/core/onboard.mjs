@@ -90,7 +90,7 @@ export function detectStack(repoRoot) {
   if (!stacks.length) stacks.push("static")
 
   let adapter = "adapters/node.mjs"
-  let snippet = `import { createSpecMiddleware } from "./vendor/spec/adapters/node.mjs"\n// Mount inside your dev HTTP server:\n// app.use(createSpecMiddleware({ rootDir: process.cwd(), basePath: "/~/spec" }))`
+  let snippet = `import { createSpecMiddleware } from "./vendor/spec/adapters/node.mjs"\n// Mount inside your dev HTTP server:\n// app.use(createSpecMiddleware({ rootDir: process.cwd(), basePath: "/spec" }))`
 
   if (stacks.includes("rails")) {
     adapter = "adapters/rails/spec_dev_middleware.rb"
@@ -103,7 +103,7 @@ export function detectStack(repoRoot) {
     snippet = `# WSGI / Flask / Django dev wrapper\nfrom spec_dev_middleware import SpecDevMiddleware\napp = SpecDevMiddleware(app, root_dir=".")`
   } else if (stacks.includes("cloudflare-workers")) {
     adapter = "adapters/proxy/Caddyfile.snippet"
-    snippet = `# Run sidecar alongside wrangler dev:\n# ./vendor/spec/bin/spec dev --dir . --base-path /~/spec --port 4121`
+    snippet = `# Run sidecar alongside wrangler dev:\n# ./vendor/spec/bin/spec dev --dir . --base-path /spec --port 4121`
   }
 
   return { stacks, primary: stacks[0], adapter, snippet }
@@ -212,8 +212,8 @@ export function buildSynthesisPrompt({ name, slug, context, stack, tools }) {
     "   - Populate `docs/engineering-principles.md` with real invariants and verification commands.",
     "   - Populate `docs/ui-ux-principles.md` (or mark headless/CLI-only if no UI exists).",
     "   - Record consequential choices as ADRs under `docs/decisions/` and index them in `docs/decisions/README.md`.",
-    `   - Wire the \`/~/spec/\` dev adapter (${stack.adapter}) so collaborators can browse without private access.`,
-    "   - Document and follow the portable Dev Server Contract: honor `PORT`/`HOST`, serve from `/`, mount `/~/spec/`, and respect `DEV_ALLOWED_HOSTS` + `X-Forwarded-Host`/`X-Forwarded-Proto`.",
+    `   - Wire the \`/spec/\` dev adapter (${stack.adapter}) so collaborators can browse without private access.`,
+    "   - Document and follow the portable Dev Server Contract: honor `PORT`/`HOST`, serve from `/`, mount `/spec/`, and respect `DEV_ALLOWED_HOSTS` + `X-Forwarded-Host`/`X-Forwarded-Proto`.",
     `   - Keep enabled personal tools (${tools.join(", ")}) up to date via \`./bin/spec-sync\`.`,
     "",
     "3. Run `spec check --dir .` and resolve any broken links, missing `<!-- sources: ... -->` headers, or manifest drift."
@@ -329,7 +329,7 @@ function renderManagedAgentsBlock({ name, tools, ownership, themePolicy }) {
     "- Update relevant docs/ADRs in the same change as consequential behavior or architecture changes.",
     "- Check `tmp/kb_comments.jsonl` for open human review notes from the KB UI.",
     `- Enabled personal tools: \`${toolList}\`. Keep them up to date with \`./bin/spec-sync\` (cooldown-throttled, fail-open; pointer bumps stay unstaged until committed or \`./bin/spec-sync --commit\`).`,
-    "- Dev server contract: honor `PORT` and `HOST`, serve cleanly from `/` with `/~/spec/` mounted in dev, and respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` so any reverse proxy can expose branch previews automatically.",
+    "- Dev server contract: honor `PORT` and `HOST`, serve cleanly from `/` with `/spec/` mounted in dev, and respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` so any reverse proxy can expose branch previews automatically.",
     paletteLine,
     ...(authLine ? [authLine] : []),
     "- Always write \"Hack Club\" with that exact capitalization.",
@@ -382,7 +382,7 @@ function renderOnboardingContextMd({ name, slug, inspection, tools }) {
     `- **Theme policy:** \`${inspection.themePolicy}\``,
     `- **Branch:** \`${inspection.branch || "unknown"}\``,
     `- **Stack:** ${inspection.stack.stacks.map(s => `\`${s}\``).join(", ")}`,
-    `- **Recommended \`/~/spec/\` adapter:** \`${inspection.stack.adapter}\``,
+    `- **Recommended \`/spec/\` adapter:** \`${inspection.stack.adapter}\``,
     `- **Enabled personal tools:** ${tools.map(t => `\`${t}\``).join(", ")}`,
     "",
     "## Adapter Snippet",
@@ -552,11 +552,11 @@ export function onboardRepo({
   const today = new Date().toISOString().slice(0, 10)
   writeIfMissing(
     "docs/README.md",
-    `# ${name} — Knowledgebase\n\n${description || `Internal wiki for ${name}, served via \`/~/spec/\` in development and registered in the central \`spec\` console.`}\n\n- [Engineering Principles](engineering-principles.md)\n- [UI/UX Principles](ui-ux-principles.md)\n- [Interface Guides](ui/README.md)\n- [Decisions (ADRs)](decisions/README.md)\n- [Onboarding Context](onboarding-context.md)\n`
+    `# ${name} — Knowledgebase\n\n${description || `Internal wiki for ${name}, served via \`/spec/\` in development and registered in the central \`spec\` console.`}\n\n- [Engineering Principles](engineering-principles.md)\n- [UI/UX Principles](ui-ux-principles.md)\n- [Interface Guides](ui/README.md)\n- [Decisions (ADRs)](decisions/README.md)\n- [Onboarding Context](onboarding-context.md)\n`
   )
   writeIfMissing(
     "docs/engineering-principles.md",
-    `# Engineering Principles\n\n1. Keep architecture decisions documented in [decisions/](decisions/README.md).\n2. Serve project docs in development at \`/~/spec/\` via \`${inspection.stack.adapter}\`.\n3. Follow the portable Dev Server Contract: honor \`PORT\` and \`HOST\`, serve cleanly from \`/\` (avoid hardcoded subpath prefixes), mount \`/~/spec/\` in dev, and respect \`DEV_ALLOWED_HOSTS\`, \`X-Forwarded-Host\`, and \`X-Forwarded-Proto\`.\n4. Keep enabled personal tools (${tools.join(", ")}) updated via \`./bin/spec-sync\`.\n${ownership !== "hackclub" && tools.includes("auth") ? "5. Use `auth` (`vendor/auth/adapters/node-auth.mjs` or OIDC) for fail-closed origin authentication.\n" : ""}`
+    `# Engineering Principles\n\n1. Keep architecture decisions documented in [decisions/](decisions/README.md).\n2. Serve project docs in development at \`/spec/\` via \`${inspection.stack.adapter}\`.\n3. Follow the portable Dev Server Contract: honor \`PORT\` and \`HOST\`, serve cleanly from \`/\` (avoid hardcoded subpath prefixes), mount \`/spec/\` in dev, and respect \`DEV_ALLOWED_HOSTS\`, \`X-Forwarded-Host\`, and \`X-Forwarded-Proto\`.\n4. Keep enabled personal tools (${tools.join(", ")}) updated via \`./bin/spec-sync\`.\n${ownership !== "hackclub" && tools.includes("auth") ? "5. Use `auth` (`vendor/auth/adapters/node-auth.mjs` or OIDC) for fail-closed origin authentication.\n" : ""}`
   )
   writeIfMissing(
     "docs/ui-ux-principles.md",
@@ -573,7 +573,7 @@ export function onboardRepo({
   if (!hasAnyAdr) {
     writeIfMissing(
       "docs/decisions/0001-adopt-spec-knowledgebase.md",
-      `# ADR-0001: Adopt spec knowledgebase\n\n- **Status:** accepted\n- **Date:** ${today}\n- **Deciders:** maintainers\n\n## Context\n\nBoth humans and AI agents need a durable, reviewable knowledgebase alongside the repository.\n\n## Decision\n\nAdopt \`spec\` with \`spec.config.json\`, \`docs/\` markdown documentation, JSONL review comments (\`tmp/kb_comments.jsonl\`), and \`./bin/spec-sync\` for personal tools (${tools.join(", ")}).\n\n## Alternatives considered\n\nExternal wikis drift from code and cannot be reviewed inline by coding agents.\n\n## Consequences\n\nDocs stay version-controlled with code and browse identically at \`/~/spec/\` and on the central \`spec\` console.\n\n## Evidence\n\n- \`docs/README.md\`\n`
+      `# ADR-0001: Adopt spec knowledgebase\n\n- **Status:** accepted\n- **Date:** ${today}\n- **Deciders:** maintainers\n\n## Context\n\nBoth humans and AI agents need a durable, reviewable knowledgebase alongside the repository.\n\n## Decision\n\nAdopt \`spec\` with \`spec.config.json\`, \`docs/\` markdown documentation, JSONL review comments (\`tmp/kb_comments.jsonl\`), and \`./bin/spec-sync\` for personal tools (${tools.join(", ")}).\n\n## Alternatives considered\n\nExternal wikis drift from code and cannot be reviewed inline by coding agents.\n\n## Consequences\n\nDocs stay version-controlled with code and browse identically at \`/spec/\` and on the central \`spec\` console.\n\n## Evidence\n\n- \`docs/README.md\`\n`
     )
   }
   writeIfMissing(

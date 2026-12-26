@@ -12,7 +12,7 @@ Every `spec`-enabled app shares baseline engineering, design, security, and UI r
 
 1. Ship a concise, public-safe default baseline at `docs/base-spec.md` (included in every repo's `vendor/spec/docs/base-spec.md`), establishing the rule that pages stay clear, concise, and sleek without unnecessary copy explaining every feature.
 2. Support a live host override at `~/.config/spec/base-spec.md` (or `SPEC_BASE_SPEC_FILE` / `--base-spec=PATH`) via `src/core/base_spec.mjs`, keeping edits persistent without dirtying the public git checkout.
-3. Expose the Standard Base Spec behind existing auth on the central console (`/base` View/Edit UI, `/base.md` and `/base/raw` markdown, `GET`/`PUT`/`POST /api/base`, `POST /api/base/reset` with same-origin CSRF checks and a 256 KB limit) and read-only `/~/spec/base.md` on embedded handlers, plus `spec base [read|reset]`.
+3. Expose the Standard Base Spec behind existing auth on the central console (`/base` View/Edit UI, `/base.md` and `/base/raw` markdown, `GET`/`PUT`/`POST /api/base`, `POST /api/base/reset` with same-origin CSRF checks and a 256 KB limit) and read-only `/spec/base.md` on embedded handlers, plus `spec base [read|reset]`.
 4. Never leak host filesystem paths in `/api/base` JSON responses; demote rendered `<h1>` tags to `<h2>` inside `/base` so the page keeps a single `<h1>`.
 5. Link `baseSpecUrl` in `index.json` and `Base Spec:` in `llms.txt`, reference the Base Spec in onboarding managed blocks and `skills/spec/SKILL.md`, and trim redundant explanatory copy from `/`, `/setup`, and `/<slug>/`.
 
@@ -23,7 +23,7 @@ Every `spec`-enabled app shares baseline engineering, design, security, and UI r
 
 ## Consequences
 
-Operators can refine the shared baseline spec live from `/base` or reset back to `docs/base-spec.md` in one click. Every project's agents and AI endpoints can read the active baseline directly via `/base.md`, `/~/spec/base.md`, or `spec base`.
+Operators can refine the shared baseline spec live from `/base` or reset back to `docs/base-spec.md` in one click. Every project's agents and AI endpoints can read the active baseline directly via `/base.md`, `/spec/base.md`, or `spec base`.
 
 ## Evidence
 

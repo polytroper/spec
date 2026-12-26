@@ -12,7 +12,7 @@ Developers and coding agents frequently run multiple branch or worktree dev serv
 
 1. Define a portable, host-agnostic **Dev Server Contract** in onboarding scaffolding, `docs/engineering-principles.md`, and `AGENTS.md`:
    - Honor `PORT` and `HOST` environment variables so concurrent worktrees never collide.
-   - Serve cleanly from `/` (no hardcoded subpath prefixes) and mount `/~/spec/` in dev.
+   - Serve cleanly from `/` (no hardcoded subpath prefixes) and mount `/spec/` in dev.
    - Respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` behind reverse proxies.
 2. Preserve an optional `dev` object (`command`, `defaultPort`, `basePath`, `healthPath`) in `spec.config.json`.
 3. Add an optional, fail-open host configuration `SPEC_DEV_ROUTES_FILE` (or `--dev-routes=PATH`) that `createSpecServer` reads dynamically to render active dev-preview links on the Fleet Console (`/`), `/api/projects`, and central KB Reader (`/<slug>/`). Only `http:` and `https:` URLs are accepted; missing or invalid files fail open silently.

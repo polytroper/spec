@@ -5,7 +5,7 @@ import { auditNoRogueHex, auditThemeContrast, loadFallbackTheme, loadTheme } fro
 export default {
   slug: "spec",
   name: "spec",
-  description: "Wiki-style knowledgebase for AI and human consumption with /~/spec/ dual-serving and personal tool auto-sync.",
+  description: "Wiki-style knowledgebase for AI and human consumption with /spec/ dual-serving and personal tool auto-sync.",
   ownership: "personal",
   themePolicy: "polytroper-design",
   targetBranch: "main",
@@ -42,15 +42,15 @@ export default {
       ],
     },
     security: {
-      routes: ["/", "/base", "/spec/", "/~/spec/", "/setup", "/api/projects", "/api/base"],
+      routes: ["/", "/base", "/spec/", "/setup", "/api/projects", "/api/base"],
       failOn: "med",
     },
     accessibility: {
-      routes: ["/", "/base", "/spec/", "/~/spec/", "/setup"],
+      routes: ["/", "/base", "/spec/", "/setup"],
       failOn: "med",
     },
     "user-friendliness": {
-      routes: ["/", "/base", "/spec/", "/~/spec/", "/setup"],
+      routes: ["/", "/base", "/spec/", "/setup"],
       failOn: "med",
       interactions: [
         { route: "/setup", selector: "#tab-new", expectChange: false },
@@ -60,17 +60,17 @@ export default {
     },
     clutter: {
       routes: ["/", "/setup", "/base", "/spec/"],
-      docRoutes: ["/base", "/spec/", "/~/spec/"],
+      docRoutes: ["/base", "/spec/"],
       failOn: "med",
     },
     copy: {
       routes: ["/", "/setup", "/base", "/spec/"],
-      docRoutes: ["/base", "/spec/", "/~/spec/"],
+      docRoutes: ["/base", "/spec/"],
       failOn: "med",
     },
     performance: {
       routes: ["/", "/base", "/spec/", "/setup"],
-      endpoints: ["/health", "/api/projects", "/api/base", "/base.md", "/spec/index.json", "/spec/llms.txt", "/~/spec/index.json"],
+      endpoints: ["/health", "/api/projects", "/api/base", "/base.md", "/spec/index.json", "/spec/llms.txt"],
       failOn: "med",
       budgets: {
         maxTtfbMs: 600,
@@ -100,7 +100,7 @@ export default {
         {
           id: "desktop-reader",
           viewport: "desktop",
-          description: "Opens fleet console, enters /spec/, checks /~/spec/ dual-serve, verifies index.json & llms.txt, opens /setup.",
+          description: "Opens fleet console, enters /spec/, verifies index.json & llms.txt, opens /setup.",
           async journey({ page, origin, steps, assert }) {
             await page.goto(`${origin}/`, { waitUntil: "networkidle" })
             steps.push("opened /")
@@ -111,8 +111,6 @@ export default {
             steps.push("opened /spec/")
             const h1 = await page.locator("h1").count()
             assert(h1 === 1, `Expected 1 <h1> on /spec/, got ${h1}`)
-            await page.goto(`${origin}/~/spec/`, { waitUntil: "networkidle" })
-            steps.push("opened /~/spec/")
             const llms = await fetch(`${origin}/spec/llms.txt`)
             assert(llms.ok, `llms.txt returned ${llms.status}`)
             const idxRes = await fetch(`${origin}/spec/index.json`)

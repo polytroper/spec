@@ -5,17 +5,17 @@ import { createProjectSpecHandler, normalizeEncodedTilde } from "../src/server/p
 import { loadTheme } from "../src/theme/palette.mjs"
 
 /**
- * Zero-dependency Node/Connect/Express middleware serving a project's spec KB at /~/spec/.
+ * Zero-dependency Node/Connect/Express middleware serving a project's spec KB at /spec/.
  * Triggers a cooldown-throttled, fail-open tool sync on initialization unless autoSync: false.
  */
 export function createSpecMiddleware({
   rootDir = process.cwd(),
-  basePath = "/~/spec",
+  basePath = "/spec",
   autoSync = true,
   theme = null,
 } = {}) {
   const absRoot = path.resolve(rootDir)
-  const bp = String(basePath || "/~/spec").replace(/\/+$/, "")
+  const bp = String(basePath || "/spec").replace(/\/+$/, "")
   if (autoSync && !process.env.SPEC_SKIP_SYNC) {
     try { syncTools({ rootDir: absRoot, quiet: true }) } catch {}
   }

@@ -17,7 +17,7 @@ export const PERSONAL_TOOLS = {
     visibility: "public",
     defaultPersonal: true,
     defaultHackClub: true,
-    description: "Wiki-style KB, /~/spec/ dual-serving, comments inbox, and personal tool auto-sync.",
+    description: "Wiki-style KB, /spec/ dual-serving, comments inbox, and personal tool auto-sync.",
   },
   audit: {
     id: "audit",

@@ -14,7 +14,7 @@ Implement `spec` as a **public**, zero-runtime-dependency Node 22 ESM package us
 
 ## Alternatives considered
 
-- **Private repo:** Blocks external collaborators from cloning `vendor/spec` and running `/~/spec/`.
+- **Private repo:** Blocks external collaborators from cloning `vendor/spec` and running `/spec/`.
 - **Third-party Markdown/framework dependencies:** Increases install friction and supply-chain surface for a dev utility embedded across multiple repos.
 
 ## Consequences
