@@ -29,15 +29,26 @@ export const PERSONAL_TOOLS = {
     defaultHackClub: false,
     description: "7 standard audit suites plus custom per-app audits and live console.",
   },
+  design: {
+    id: "design",
+    name: "design",
+    repoUrl: "https://github.com/polytroper/design.git",
+    submodulePath: "vendor/design",
+    visibility: "private",
+    defaultPersonal: true,
+    defaultHackClub: false,
+    description: "Multi-palette design system, HTML/JS/Tailwind component specs, per-app palette views, and audit contracts (supersedes palette).",
+  },
   palette: {
     id: "palette",
     name: "palette",
     repoUrl: "https://github.com/polytroper/palette.git",
     submodulePath: "vendor/palette",
     visibility: "private",
-    defaultPersonal: true,
+    defaultPersonal: false,
     defaultHackClub: false,
-    description: "Personal dark color token palette submodule.",
+    deprecated: true,
+    description: "Deprecated — superseded by design (vendor/design).",
   },
   auth: {
     id: "auth",
@@ -60,7 +71,7 @@ export function defaultToolsForOwnership(ownership = "personal") {
 }
 
 export function listToolsCatalog() {
-  return PERSONAL_TOOL_IDS.map(id => ({ ...PERSONAL_TOOLS[id] }))
+  return PERSONAL_TOOL_IDS.filter(id => !PERSONAL_TOOLS[id].deprecated).map(id => ({ ...PERSONAL_TOOLS[id] }))
 }
 
 function readSyncState(rootDir) {

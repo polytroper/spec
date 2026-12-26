@@ -43,7 +43,7 @@ Commands:
   inspect                      Inspect an existing repo for AI context, stack, and tools
   onboard                      Onboard an existing repo or create a new spec-enabled project
   projects                     List projects registered in ~/.config/spec/projects.json
-  palette <status|check|sync>  Inspect, verify WCAG AA contrast, or sync vendor/palette
+  palette <status|check|sync>  Inspect, verify WCAG AA contrast, or sync vendor/design (legacy: vendor/palette)
 
 Options:
   --dir=PATH                   Target project directory (default: cwd)
@@ -56,7 +56,7 @@ Options:
   --slug=SLUG                  Project slug for onboard
   --name=NAME                  Display name for onboard
   --ownership=MODE             personal | hackclub
-  --tools=LIST                 Comma-separated tools (spec,audit,palette)
+  --tools=LIST                 Comma-separated tools (spec,audit,design,auth)
   --create                     Create directory and initialize git repo during onboard
   --no-submodules              Skip adding vendor/<tool> submodules during onboard
   --no-hooks                   Skip installing .githooks during onboard

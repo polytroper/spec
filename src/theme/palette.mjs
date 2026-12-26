@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process"
 import { SPEC_ROOT } from "../core/env.mjs"
 import { gitOut } from "../core/git.mjs"
 
+export const DESIGN_REPO_URL = "https://github.com/polytroper/design"
 export const PALETTE_REPO_URL = "https://github.com/polytroper/palette"
 
 export const SEMANTIC_PAIRINGS = [
@@ -159,34 +160,69 @@ export function loadFallbackTheme(specRoot = SPEC_ROOT) {
   }
 }
 
-export function loadTheme(specRoot = SPEC_ROOT, { forceFallback = false } = {}) {
-  const submoduleDir = path.join(specRoot, "vendor/palette")
-  const cssPath = path.join(submoduleDir, "palette.css")
-  const jsonPath = path.join(submoduleDir, "palette.json")
-  if (!forceFallback && fs.existsSync(cssPath)) {
-    const cssRaw = fs.readFileSync(cssPath, "utf8")
-    const tokens = parsePaletteCss(cssRaw)
-    if (Object.keys(tokens).length > 0) {
-      let jsonTokens = {}
-      if (fs.existsSync(jsonPath)) {
-        try { jsonTokens = JSON.parse(fs.readFileSync(jsonPath, "utf8")) } catch {}
+export function loadTheme(specRoot = SPEC_ROOT, { forceFallback = false, paletteName = "indy" } = {}) {
+  if (!forceFallback) {
+    const designDir = path.join(specRoot, "vendor/design")
+    const safePalette = /^[a-z0-9][a-z0-9-]*$/i.test(String(paletteName || "")) ? String(paletteName) : "indy"
+    const designCssPath = path.join(designDir, "palettes", safePalette, "palette.css")
+    const designJsonPath = path.join(designDir, "palettes", safePalette, "palette.json")
+    if (fs.existsSync(designCssPath)) {
+      const cssRaw = fs.readFileSync(designCssPath, "utf8")
+      const tokens = parsePaletteCss(cssRaw)
+      if (Object.keys(tokens).length > 0) {
+        let jsonTokens = {}
+        if (fs.existsSync(designJsonPath)) {
+          try { jsonTokens = JSON.parse(fs.readFileSync(designJsonPath, "utf8")) } catch {}
+        }
+        const inSync =
+          Object.keys(jsonTokens).length === 0 ||
+          Object.entries(tokens).every(([k, v]) => String(jsonTokens[k] || "").toLowerCase() === v)
+        const sha = gitOut(["rev-parse", "--short", "HEAD"], designDir) || null
+        return {
+          mode: "polytroper-design",
+          paletteName: safePalette,
+          source: DESIGN_REPO_URL,
+          submoduleDir: designDir,
+          cssPath: designCssPath,
+          sha,
+          synced: true,
+          jsonMatchesCss: inSync,
+          colorCount: Object.keys(tokens).length,
+          tokens,
+          semanticVars: buildPaletteSemanticVars(tokens),
+          cssRaw,
+        }
       }
-      const inSync =
-        Object.keys(jsonTokens).length === 0 ||
-        Object.entries(tokens).every(([k, v]) => String(jsonTokens[k] || "").toLowerCase() === v)
-      const sha = gitOut(["rev-parse", "--short", "HEAD"], submoduleDir) || null
-      return {
-        mode: "polytroper-palette",
-        source: PALETTE_REPO_URL,
-        submoduleDir,
-        cssPath,
-        sha,
-        synced: true,
-        jsonMatchesCss: inSync,
-        colorCount: Object.keys(tokens).length,
-        tokens,
-        semanticVars: buildPaletteSemanticVars(tokens),
-        cssRaw,
+    }
+
+    const submoduleDir = path.join(specRoot, "vendor/palette")
+    const cssPath = path.join(submoduleDir, "palette.css")
+    const jsonPath = path.join(submoduleDir, "palette.json")
+    if (fs.existsSync(cssPath)) {
+      const cssRaw = fs.readFileSync(cssPath, "utf8")
+      const tokens = parsePaletteCss(cssRaw)
+      if (Object.keys(tokens).length > 0) {
+        let jsonTokens = {}
+        if (fs.existsSync(jsonPath)) {
+          try { jsonTokens = JSON.parse(fs.readFileSync(jsonPath, "utf8")) } catch {}
+        }
+        const inSync =
+          Object.keys(jsonTokens).length === 0 ||
+          Object.entries(tokens).every(([k, v]) => String(jsonTokens[k] || "").toLowerCase() === v)
+        const sha = gitOut(["rev-parse", "--short", "HEAD"], submoduleDir) || null
+        return {
+          mode: "polytroper-palette",
+          source: PALETTE_REPO_URL,
+          submoduleDir,
+          cssPath,
+          sha,
+          synced: true,
+          jsonMatchesCss: inSync,
+          colorCount: Object.keys(tokens).length,
+          tokens,
+          semanticVars: buildPaletteSemanticVars(tokens),
+          cssRaw,
+        }
       }
     }
   }
@@ -253,16 +289,19 @@ export function auditNoRogueHex(filePaths = []) {
 }
 
 export function syncPaletteSubmodule(specRoot = SPEC_ROOT) {
-  const submoduleDir = path.join(specRoot, "vendor/palette")
-  if (!fs.existsSync(submoduleDir)) {
-    throw new Error(`Palette submodule missing at ${submoduleDir}`)
+  const designDir = path.join(specRoot, "vendor/design")
+  const legacyDir = path.join(specRoot, "vendor/palette")
+  const subPath = fs.existsSync(designDir) ? "vendor/design" : fs.existsSync(legacyDir) ? "vendor/palette" : null
+  if (!subPath) {
+    throw new Error(`Design/palette submodule missing at ${designDir}`)
   }
+  const submoduleDir = path.join(specRoot, subPath)
   const before = gitOut(["rev-parse", "--short", "HEAD"], submoduleDir)
-  execFileSync("git", ["-C", specRoot, "submodule", "update", "--remote", "vendor/palette"], {
+  execFileSync("git", ["-C", specRoot, "submodule", "update", "--remote", subPath], {
     stdio: "inherit",
   })
   const after = gitOut(["rev-parse", "--short", "HEAD"], submoduleDir)
   const theme = loadTheme(specRoot)
   const contrast = auditThemeContrast(theme)
-  return { ok: contrast.ok, before, after, colorCount: theme.colorCount, contrast }
+  return { ok: contrast.ok, submodule: subPath, before, after, colorCount: theme.colorCount, contrast }
 }

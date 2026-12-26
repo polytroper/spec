@@ -13,9 +13,10 @@ import {
   renderThemeCss,
 } from "../src/theme/palette.mjs"
 
-test("vendor/palette theme passes all WCAG AA contrast checks (>= 4.5:1)", () => {
+test("vendor/design theme passes all WCAG AA contrast checks (>= 4.5:1)", () => {
   const theme = loadTheme(SPEC_ROOT)
-  assert.equal(theme.mode, "polytroper-palette")
+  assert.equal(theme.mode, "polytroper-design")
+  assert.equal(theme.paletteName, "indy")
   assert.equal(theme.jsonMatchesCss, true)
   const contrast = auditThemeContrast(theme)
   assert.equal(
@@ -38,14 +39,14 @@ test("neutral fallback theme passes all WCAG AA contrast checks with zero privat
   )
 
   const palette = loadTheme(SPEC_ROOT)
-  if (palette.mode === "polytroper-palette") {
+  if (palette.mode === "polytroper-design" || palette.mode === "polytroper-palette") {
     const privateHexes = new Set(Object.values(palette.tokens).map(h => h.toLowerCase()))
     const overlap = Object.values(fallback.tokens).filter(h => privateHexes.has(h.toLowerCase()))
     assert.deepEqual(overlap, [], `fallback.css overlapped private palette hex(es): ${overlap.join(", ")}`)
   }
 })
 
-test("loadTheme gracefully falls back when vendor/palette is absent", () => {
+test("loadTheme gracefully falls back when vendor/design and vendor/palette are absent", () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "spec-fallback-test-"))
   try {
     fs.mkdirSync(path.join(tmp, "src/theme"), { recursive: true })

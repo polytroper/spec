@@ -63,14 +63,14 @@ export function detectCurrentBranch(repoRoot) {
 /**
  * Policy:
  * - Repositories under github.com/hackclub/* default to "hackclub" (project-custom theme)
- * - Personal repositories default to "personal" (polytroper-palette theme)
+ * - Personal repositories default to "personal" (polytroper-design theme)
  */
 export function detectOwnership(repoRoot, explicitOrigin = null) {
   const origin = explicitOrigin || detectRepoOrigin(repoRoot) || ""
   if (/github\.com[:/]hackclub\//i.test(origin)) {
     return { ownership: "hackclub", origin: origin || null, themePolicy: "project-custom" }
   }
-  return { ownership: "personal", origin: origin || null, themePolicy: "polytroper-palette" }
+  return { ownership: "personal", origin: origin || null, themePolicy: "polytroper-design" }
 }
 
 export function currentGitSha(cwd) {

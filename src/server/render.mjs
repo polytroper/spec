@@ -118,9 +118,11 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, version
     : `<div class="empty-state">No projects registered yet. Open <a href="/setup">Setup</a> to create or onboard a repository.</div>`
 
   const themeBadge =
-    theme.mode === "polytroper-palette"
-      ? `<span class="pill pill--ok">palette: polytroper/palette</span>`
-      : `<span class="pill pill--info">theme: neutral fallback</span>`
+    theme.mode === "polytroper-design"
+      ? `<span class="pill pill--ok">design: polytroper/design (${escapeHtml(theme.paletteName || "indy")})</span>`
+      : theme.mode === "polytroper-palette"
+        ? `<span class="pill pill--ok">palette: polytroper/palette</span>`
+        : `<span class="pill pill--info">theme: neutral fallback</span>`
   const authBadge = cfStatus?.accessEnabled
     ? `<span class="pill pill--ok">auth: Cloudflare JWT</span>`
     : `<span class="pill pill--info">auth: ${escapeHtml(cfStatus?.authMode || "local")}</span>`
@@ -402,7 +404,7 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme }) {
         <div class="field">
           <label for="setup-ownership">Ownership &amp; theme defaults</label>
           <select id="setup-ownership" class="select">
-            <option value="personal">Personal (defaults: spec, audit, palette, auth)</option>
+            <option value="personal">Personal (defaults: spec, audit, design, auth)</option>
             <option value="hackclub">Hack Club (defaults: spec only, custom theme)</option>
           </select>
         </div>

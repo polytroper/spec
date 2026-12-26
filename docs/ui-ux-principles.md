@@ -1,7 +1,7 @@
 # UI/UX Principles
 
-1. **Zero hardcoded hex in render/styles:** `src/server/render.mjs` and `src/server/styles.mjs` consume semantic CSS custom properties only, supplied by `vendor/palette/palette.css` or `src/theme/fallback.css`.
-2. **WCAG 2.1 AA contrast everywhere:** Both `polytroper/palette` and the independent neutral fallback theme pass mathematical contrast checks (`>= 4.5:1`) for every semantic pairing, with no low-opacity body or metadata text.
+1. **Zero hardcoded hex in render/styles:** `src/server/render.mjs` and `src/server/styles.mjs` consume semantic CSS custom properties only, supplied by `vendor/design` (legacy `vendor/palette`) or `src/theme/fallback.css`.
+2. **WCAG 2.1 AA contrast everywhere:** Both `polytroper/design` and the independent neutral fallback theme pass mathematical contrast checks (`>= 4.5:1`) for every semantic pairing, with no low-opacity body or metadata text.
 3. **Semantic keyboard-first markup:** Every page includes a skip-to-content link, `<header>`, `<nav>`, `<main id="main">`, a single `<h1>`, clean heading order, labeled form controls, and high-contrast `:focus-visible` outlines.
 4. **3-column reading comfort:** Sticky left document tree with live filter, centered `760px` prose column with captioned `<figure>` screenshots and freshness footers, and sticky right comments rail with inline selection commenting.
 5. **Mobile & touch parity:** Desktop `mouseup`/`keyup` plus debounced touch `selectionchange` support; responsive stacking below `1080px`; `>= 44px` touch targets on narrow screens; zero horizontal overflow down to `320px`.

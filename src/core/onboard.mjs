@@ -181,6 +181,9 @@ export function detectExistingTools(repoRoot) {
     hasGitHooksDir: fs.existsSync(path.join(repoRoot, ".githooks")),
     vendorSpec: subPaths.has("vendor/spec") || fs.existsSync(path.join(repoRoot, "vendor/spec/package.json")),
     vendorAudit: subPaths.has("vendor/audit") || fs.existsSync(path.join(repoRoot, "vendor/audit/package.json")),
+    vendorDesign:
+      subPaths.has("vendor/design") ||
+      fs.existsSync(path.join(repoRoot, "vendor/design/palettes/indy/palette.css")),
     vendorPalette: subPaths.has("vendor/palette") || fs.existsSync(path.join(repoRoot, "vendor/palette/palette.css")),
     submodules,
   }
@@ -226,7 +229,7 @@ export function inspectRepo(repoRoot) {
   const git = isGitRepo(absRoot)
   const ownershipInfo = git
     ? detectOwnership(absRoot)
-    : { ownership: "personal", origin: null, themePolicy: "polytroper-palette" }
+    : { ownership: "personal", origin: null, themePolicy: "polytroper-design" }
   const branch = git ? detectCurrentBranch(absRoot) : null
   const recentCommits = git ? collectRecentCommits(absRoot, 10) : []
   const stack = detectStack(absRoot)
@@ -312,8 +315,8 @@ export function discoverRepos(scanDirs = [], registeredProjects = []) {
 function renderManagedAgentsBlock({ name, tools, ownership, themePolicy }) {
   const toolList = tools.join(", ")
   const paletteLine = ownership === "hackclub"
-    ? "- Theme policy: `project-custom` (Hack Club repository; do not force personal palette)."
-    : `- Theme policy: \`${themePolicy}\` (personal repository; prefer \`polytroper/palette\` via \`vendor/palette\` when installed).`
+    ? "- Theme policy: `project-custom` (Hack Club repository; do not force personal design system)."
+    : `- Theme policy: \`${themePolicy}\` (personal repository; prefer \`polytroper/design\` via \`vendor/design\` when installed; supersedes deprecated \`polytroper/palette\`).`
   const authLine = ownership !== "hackclub" && tools.includes("auth")
     ? "- Auth policy: use `auth` (`vendor/auth` / `auth.indy.rip`) for personal app authentication, Cloudflare Access env sync, OIDC, or forward-auth."
     : null
@@ -463,7 +466,7 @@ export function onboardRepo({
   const ownership = rawOwnership === "hackclub" || rawOwnership === "personal"
     ? rawOwnership
     : inspection.ownership
-  const themePolicy = ownership === "hackclub" ? "project-custom" : "polytroper-palette"
+  const themePolicy = ownership === "hackclub" ? "project-custom" : "polytroper-design"
   const tools = Array.isArray(rawTools) && rawTools.length
     ? [...new Set(rawTools.map(t => String(t).trim().toLowerCase()).filter(t => Boolean(PERSONAL_TOOLS[t])))]
     : defaultToolsForOwnership(ownership)
@@ -557,7 +560,7 @@ export function onboardRepo({
     "docs/ui-ux-principles.md",
     ownership === "hackclub"
       ? `# UI/UX Principles\n\n1. Follow this Hack Club project's custom design system (\`themePolicy: project-custom\`).\n2. Maintain WCAG 2.1 AA contrast, visible keyboard focus, and mobile responsiveness.\n`
-      : `# UI/UX Principles\n\n1. Default to \`polytroper/palette\` (\`vendor/palette\`) for personal apps.\n2. Maintain WCAG 2.1 AA contrast (>= 4.5:1), visible focus indicators, reduced-motion support, and 320px reflow.\n`
+      : `# UI/UX Principles\n\n1. Default to \`polytroper/design\` (\`vendor/design\`, palette \`indy\`) for personal apps (supersedes deprecated \`polytroper/palette\`).\n2. Maintain WCAG 2.1 AA contrast (>= 4.5:1), visible focus indicators, reduced-motion support, and 320px reflow.\n`
   )
   writeIfMissing(
     "docs/decisions/template.md",

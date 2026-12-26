@@ -8,6 +8,7 @@ One file per consequential choice. Supersede, don't rewrite.
 | [0002](0002-dual-serving-and-dev-adapters.md) | accepted | Dual-serve KBs on central console and embeddable `/~/spec/` dev routes |
 | [0003](0003-jsonl-comments-and-ai-endpoints.md) | accepted | Store human comments in `tmp/kb_comments.jsonl` alongside AI-first endpoints |
 | [0004](0004-cooldown-fail-open-personal-tool-sync.md) | accepted | Sync `vendor/<tool>` submodules cooldown-throttled, fail-open, and unstaged |
-| [0005](0005-palette-submodule-and-neutral-fallback.md) | accepted | Use `vendor/palette` with an independent WCAG AA dark fallback theme |
+| [0005](0005-palette-submodule-and-neutral-fallback.md) | superseded by [0008](0008-adopt-design-and-deprecate-palette.md) | Use `vendor/palette` with an independent WCAG AA dark fallback theme |
 | [0006](0006-dev-server-contract-and-live-preview-links.md) | accepted | Define portable dev-server contract and optional `SPEC_DEV_ROUTES_FILE` preview links |
 | [0007](0007-adopt-auth-personal-tool-and-origin-delegation.md) | accepted | Add `auth` as a default personal tool and support `SPEC_AUTH_URL` origin delegation |
+| [0008](0008-adopt-design-and-deprecate-palette.md) | accepted | Adopt `design` (`vendor/design`) as default personal tool and deprecate `palette` |

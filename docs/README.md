@@ -5,7 +5,7 @@ Welcome to `spec`, the wiki-style knowledgebase built for both AI coding agents 
 ## System Map
 
 - **Core engine** (`src/core/`) — zero-dependency GFM Markdown renderer, doc tree builder, JSONL comments inbox, KB integrity checker, Cloudflare Access JWT verifier, personal tools auto-sync, and repo discovery/onboarding.
-- **Theme system** (`src/theme/`) — reads `vendor/palette/palette.css` for personal setups and falls back to the independent WCAG 2.1 AA dark theme in `src/theme/fallback.css`.
+- **Theme system** (`src/theme/`) — reads `vendor/design/palettes/indy/palette.css` for personal setups (legacy `vendor/palette/palette.css` supported) and falls back to the independent WCAG 2.1 AA dark theme in `src/theme/fallback.css`.
 - **HTTP server & UI** (`src/server/`) — central multi-project console (`/`, `/<slug>/`, `/~/spec/`, `/setup`) plus embeddable single-project `/~/spec/` handler.
 - **Drop-in dev adapters** (`adapters/`) — Node/Express, Vite, Rack/Rails, Python WSGI, Caddy, and nginx.
 - **CLI** (`src/cli.mjs`, `bin/spec`, `bin/spec-sync`) — `serve`, `dev`, `list`, `read`, `comments`, `check`, `sync`, `hooks`, `inspect`, `onboard`, `projects`, and `palette`.

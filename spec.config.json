@@ -5,7 +5,7 @@
   "docsDir": "docs",
   "commentsFile": "tmp/kb_comments.jsonl",
   "ownership": "personal",
-  "themePolicy": "polytroper-palette",
-  "tools": ["spec", "audit", "palette", "auth"],
+  "themePolicy": "polytroper-design",
+  "tools": ["spec", "audit", "design", "auth"],
   "sync": { "cooldownSec": 21600 }
 }

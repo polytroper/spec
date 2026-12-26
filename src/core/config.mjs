@@ -53,7 +53,7 @@ export function normalizeProject(entry, { defaultRoot = SPEC_ROOT } = {}) {
     : detected.ownership
   const themePolicy =
     merged.themePolicy ||
-    (ownership === "hackclub" ? "project-custom" : "polytroper-palette")
+    (ownership === "hackclub" ? "project-custom" : "polytroper-design")
   const docsDirRel = String(merged.docsDir || "docs").replace(/^\/+/, "")
   const commentsFileRel = String(merged.commentsFile || "tmp/kb_comments.jsonl").replace(/^\/+/, "")
   const docsRoot = path.resolve(repoRoot, docsDirRel)
@@ -62,7 +62,7 @@ export function normalizeProject(entry, { defaultRoot = SPEC_ROOT } = {}) {
     ? [...new Set(merged.tools.map(t => String(t).trim().toLowerCase()).filter(Boolean))]
     : ownership === "hackclub"
       ? ["spec"]
-      : ["spec", "audit", "palette"]
+      : ["spec", "audit", "design", "auth"]
   const cooldownSec = Number(merged.sync?.cooldownSec ?? DEFAULT_COOLDOWN_SEC)
   const dev =
     merged.dev && typeof merged.dev === "object"
@@ -162,7 +162,7 @@ export function saveProjectsRegistry(projectsFile = resolveProjectsFile(), entri
     docsDir: p.docsDir || "docs",
     commentsFile: p.commentsFile || "tmp/kb_comments.jsonl",
     ownership: p.ownership || "personal",
-    themePolicy: p.themePolicy || (p.ownership === "hackclub" ? "project-custom" : "polytroper-palette"),
+    themePolicy: p.themePolicy || (p.ownership === "hackclub" ? "project-custom" : "polytroper-design"),
     tools: Array.isArray(p.tools) ? p.tools : ["spec"],
     ...(p.dev && Object.keys(p.dev).length ? { dev: p.dev } : {}),
     ...(p.isSelf ? { isSelf: true } : {}),
@@ -201,7 +201,7 @@ export function upsertAuditRegistration(auditRegistryFile = resolveAuditRegistry
     ownership: entry.ownership || "personal",
     themePolicy:
       entry.themePolicy ||
-      (entry.ownership === "hackclub" ? "project-custom" : "polytroper-palette"),
+      (entry.ownership === "hackclub" ? "project-custom" : "polytroper-design"),
     targetBranch: entry.targetBranch || "main",
     ...(entry.baseUrl ? { baseUrl: entry.baseUrl } : {}),
   }

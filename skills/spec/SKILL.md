@@ -3,7 +3,7 @@ name: spec
 description: >-
   Work with the spec wiki-style knowledgebase, read/write docs and ADRs, review
   open human comments in tmp/kb_comments.jsonl, onboard new or existing repos,
-  and keep personal tools (spec, audit, palette, auth) synced via bin/spec-sync.
+  and keep personal tools (spec, audit, design, auth) synced via bin/spec-sync.
 ---
 
 # `spec` Knowledgebase Workflow
@@ -23,10 +23,10 @@ description: >-
    - On the central console, browse `/<slug>/` (and `/setup` to onboard or create projects).
    - Follow the portable dev-server contract: honor `PORT`/`HOST`, serve cleanly from `/`, mount `/~/spec/`, and respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` (optional `dev` block in `spec.config.json`).
 4. **Personal tools sync**:
-   - Run `./bin/spec-sync` to pull latest `vendor/<tool>` submodules (`spec`, `audit`, `palette`, `auth` — cooldown-throttled, fail-open, leaves bumps unstaged).
+   - Run `./bin/spec-sync` to pull latest `vendor/<tool>` submodules (`spec`, `audit`, `design`, `auth` — cooldown-throttled, fail-open, leaves bumps unstaged).
    - Use `./bin/spec-sync --check` to inspect outdated tools or `./bin/spec-sync --commit` to commit pointer bumps explicitly.
 5. **Authentication for personal web apps (`auth`)**:
    - Default personal web apps to `polytroper/auth` (`vendor/auth`, `auth.indy.rip`) for Cloudflare Access app/policy management, `/etc/<app>/env` JWT sync, WebAuthn passkey SSO, OIDC 1.0 (PKCE `S256`), and origin verification (`adapters/node-auth.mjs` or `*_AUTH_URL=http://127.0.0.1:4140`).
-   - Keep private `vendor/auth` and `vendor/palette` off Hack Club (`github.com/hackclub/`) repositories by default.
+   - Keep private `vendor/auth` and `vendor/design` off Hack Club (`github.com/hackclub/`) repositories by default.
 6. **Verify**:
    - Run `spec check --dir . --fail-on=med` before finishing.
