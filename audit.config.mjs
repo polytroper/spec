@@ -58,6 +58,16 @@ export default {
         { route: "/spec/", selector: "[data-kb-page-note]", expectChange: false },
       ],
     },
+    clutter: {
+      routes: ["/", "/setup", "/base", "/spec/"],
+      docRoutes: ["/base", "/spec/", "/~/spec/"],
+      failOn: "med",
+    },
+    copy: {
+      routes: ["/", "/setup", "/base", "/spec/"],
+      docRoutes: ["/base", "/spec/", "/~/spec/"],
+      failOn: "med",
+    },
     performance: {
       routes: ["/", "/base", "/spec/", "/setup"],
       endpoints: ["/health", "/api/projects", "/api/base", "/base.md", "/spec/index.json", "/spec/llms.txt", "/~/spec/index.json"],
