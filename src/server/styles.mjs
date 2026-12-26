@@ -241,7 +241,7 @@ a:hover { text-decoration: underline; }
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-.card__title a { color: var(--ink); text-decoration: none; }
+.card__title a { display: inline-flex; align-items: center; min-height: 28px; color: var(--ink); text-decoration: none; }
 .card__title a:hover { color: var(--link); text-decoration: underline; }
 .card__desc { margin: 0; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 .card__meta {
@@ -748,7 +748,7 @@ mark.kb-hl--flash { background: var(--hl-flash); color: var(--ink); }
   margin-bottom: 8px;
   cursor: pointer;
 }
-.tool-option input[type="checkbox"] { width: 18px; height: 18px; margin-top: 2px; flex: none; accent-color: var(--accent); }
+.tool-option input[type="checkbox"] { width: 24px; height: 24px; margin-top: 2px; flex: none; accent-color: var(--accent); }
 .tool-option__title { font: 700 13.5px var(--font-mono); color: var(--ink); }
 .tool-option__desc { font-size: 13px; color: var(--muted); }
 
@@ -804,7 +804,13 @@ mark.kb-hl--flash { background: var(--hl-flash); color: var(--ink); }
 @media (max-width: 640px) {
   .topbar { padding: 10px 12px; }
   .page-shell { padding: 18px 12px 52px; }
-  .btn, .nav-link, .tab, .kb__link { min-height: 44px; }
+  .btn, .nav-link, .tab, .kb__link, .brand, .kb__nav-brand, .input, .select, a.kb__group--link, .card__title a, .kb-ai-bar a, .site-footer a {
+    min-height: 44px;
+  }
+  .card__title a, .kb-ai-bar a, .site-footer a, a.kb__group--link {
+    display: inline-flex;
+    align-items: center;
+  }
   .kb__add { min-height: 44px; padding: 10px 16px; }
   .kb__main { padding: 18px 14px 48px; }
   .prose h1 { font-size: 24px; }

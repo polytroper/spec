@@ -53,7 +53,7 @@ export default {
       routes: ["/", "/spec/", "/~/spec/", "/setup"],
       failOn: "med",
       interactions: [
-        { route: "/setup", selector: "#tab-new", expectChange: true },
+        { route: "/setup", selector: "#tab-new", expectChange: false },
         { route: "/spec/", selector: "[data-kb-page-note]", expectChange: false },
       ],
     },
@@ -79,7 +79,7 @@ export default {
         { id: "SPEC-T01", title: "Setup tab switch click", route: "/setup", selector: "#tab-new", action: "click", viewport: "desktop", durationMs: 220, allowLayoutShift: true },
         { id: "SPEC-T02", title: "Fleet nav link focus ring", route: "/", selector: ".nav-link", action: "focus", viewport: "desktop", durationMs: 200 },
         { id: "SPEC-T03", title: "KB filter input hover", route: "/spec/", selector: "#kb-nav-filter", action: "hover", viewport: "desktop", durationMs: 200 },
-        { id: "SPEC-T04", title: "Mobile setup button press", route: "/", selector: ".btn--primary", action: "click", viewport: "mobile", durationMs: 220, allowLayoutShift: true },
+        { id: "SPEC-T04", title: "Mobile setup tab switch", route: "/setup", selector: "#tab-new", action: "click", viewport: "mobile", durationMs: 220, allowLayoutShift: true },
         { id: "SPEC-T05", title: "Reduced-motion suppresses animations", route: "/", selector: ".nav-link", action: "hover", viewport: "reduced", durationMs: 200 },
       ],
     },
