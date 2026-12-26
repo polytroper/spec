@@ -13,6 +13,10 @@ const FALLBACK_DEFAULT_BASE_SPEC = `# Standard Base Spec
 3. Always write "Hack Club" with that exact capitalization.
 `
 
+export function stripLeadingH1(html) {
+  return String(html || "").replace(/^\s*<h1\b[^>]*>[\s\S]*?<\/h1>\s*/i, "")
+}
+
 export function demoteH1ToH2(html) {
   return String(html || "").replace(/<(\/?)h1\b([^>]*)>/gi, "<$1h2$2>")
 }
@@ -50,7 +54,7 @@ export function loadBaseSpec({
     title,
     markdown,
     html: rendered.html,
-    bodyHtml: demoteH1ToH2(rendered.html),
+    bodyHtml: demoteH1ToH2(rendered.hasH1 ? stripLeadingH1(rendered.html) : rendered.html),
     hasH1: rendered.hasH1,
     headings: rendered.headings,
     source,
