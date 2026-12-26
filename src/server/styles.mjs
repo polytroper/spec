@@ -249,6 +249,17 @@ a:hover { text-decoration: underline; }
   flex-wrap: wrap;
   gap: 6px;
 }
+.card__previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dev-preview-link {
+  text-decoration: none;
+}
+.dev-preview-link:hover {
+  text-decoration: underline;
+}
 .card__links {
   display: flex;
   flex-wrap: wrap;
@@ -570,6 +581,19 @@ mark.kb-hl--flash { background: var(--hl-flash); color: var(--ink); }
   font: 12px var(--font-mono);
   color: var(--muted);
 }
+.kb-previews-bar {
+  width: 100%;
+  max-width: 760px;
+  margin: -8px 0 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font: 12px var(--font-mono);
+  color: var(--muted);
+}
 
 /* ── Comments Rail ───────────────────────────────────────────────────────── */
 .kb__comments {
@@ -804,10 +828,10 @@ mark.kb-hl--flash { background: var(--hl-flash); color: var(--ink); }
 @media (max-width: 640px) {
   .topbar { padding: 10px 12px; }
   .page-shell { padding: 18px 12px 52px; }
-  .btn, .nav-link, .tab, .kb__link, .brand, .kb__nav-brand, .input, .select, a.kb__group--link, .card__title a, .kb-ai-bar a, .site-footer a {
+  .btn, .nav-link, .tab, .kb__link, .brand, .kb__nav-brand, .input, .select, a.kb__group--link, .card__title a, .kb-ai-bar a, .kb-previews-bar a, .dev-preview-link, .site-footer a {
     min-height: 44px;
   }
-  .card__title a, .kb-ai-bar a, .site-footer a, a.kb__group--link {
+  .card__title a, .kb-ai-bar a, .kb-previews-bar a, .dev-preview-link, .site-footer a, a.kb__group--link {
     display: inline-flex;
     align-items: center;
   }

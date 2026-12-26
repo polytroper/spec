@@ -3,7 +3,7 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { loadAuthConfigFromEnv } from "./core/cloudflare.mjs"
 import { loadProjectsRegistry, normalizeProject } from "./core/config.mjs"
-import { SPEC_ROOT, resolveAuditRegistryFile, resolveProjectsFile, resolveScanDirs } from "./core/env.mjs"
+import { SPEC_ROOT, resolveAuditRegistryFile, resolveDevRoutesFile, resolveProjectsFile, resolveScanDirs } from "./core/env.mjs"
 import { buildDocTree, buildKbIndex, checkKb, readComments, renderLlmsTxt, safeDocPath } from "./core/kb.mjs"
 import { inspectRepo, onboardRepo } from "./core/onboard.mjs"
 import { installSyncHooks, syncTools } from "./core/tools.mjs"
@@ -51,6 +51,7 @@ Options:
   --host=HOST                  Bind address for serve/dev (default: 127.0.0.1)
   --port=PORT                  Bind port for serve/dev (serve: 4120, dev: 4121)
   --projects=PATH              Override ~/.config/spec/projects.json path
+  --dev-routes=PATH            Optional JSON file of active dev preview routes (SPEC_DEV_ROUTES_FILE)
   --scan-dirs=DIRS             Colon/comma-separated discovery directories for /setup
   --slug=SLUG                  Project slug for onboard
   --name=NAME                  Display name for onboard
@@ -88,9 +89,10 @@ async function main() {
     const host = typeof flags.host === "string" ? flags.host : (process.env.SPEC_HOST || "127.0.0.1")
     const port = Number(typeof flags.port === "string" ? flags.port : (process.env.SPEC_PORT || 4120))
     const projectsFile = resolveProjectsFile(typeof flags.projects === "string" ? flags.projects : null)
+    const devRoutesFile = resolveDevRoutesFile(typeof flags["dev-routes"] === "string" ? flags["dev-routes"] : null)
     const scanDirs = resolveScanDirs(typeof flags["scan-dirs"] === "string" ? flags["scan-dirs"] : null)
     const authConfig = loadAuthConfigFromEnv(process.env)
-    const server = createSpecServer({ projectsFile, scanDirs, authConfig, selfRoot: SPEC_ROOT })
+    const server = createSpecServer({ projectsFile, devRoutesFile, scanDirs, authConfig, selfRoot: SPEC_ROOT })
     const shutdown = sig => {
       console.log(`[spec] Received ${sig}, shutting down...`)
       server.close(() => process.exit(0))

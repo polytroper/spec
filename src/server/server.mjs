@@ -2,8 +2,8 @@ import http from "node:http"
 import os from "node:os"
 import path from "node:path"
 import { authorizeRequest, inspectCloudflareTunnelStatus, loadAuthConfigFromEnv } from "../core/cloudflare.mjs"
-import { loadProjectsRegistry, normalizeProject } from "../core/config.mjs"
-import { SPEC_ROOT, resolveAuditRegistryFile, resolveProjectsFile, resolveScanDirs } from "../core/env.mjs"
+import { loadProjectsRegistry, loadDevRoutesRegistry, normalizeProject } from "../core/config.mjs"
+import { SPEC_ROOT, resolveAuditRegistryFile, resolveDevRoutesFile, resolveProjectsFile, resolveScanDirs } from "../core/env.mjs"
 import { buildDocTree, readComments } from "../core/kb.mjs"
 import { discoverRepos, inspectRepo, isPathAllowed, onboardRepo } from "../core/onboard.mjs"
 import { listToolsCatalog } from "../core/tools.mjs"
@@ -23,6 +23,7 @@ export function createSpecServer({
   projects = null,
   projectsFile = resolveProjectsFile(),
   auditRegistryFile = resolveAuditRegistryFile(),
+  devRoutesFile = resolveDevRoutesFile(),
   scanDirs = resolveScanDirs(),
   authConfig = loadAuthConfigFromEnv(),
   selfRoot = SPEC_ROOT,
@@ -72,9 +73,10 @@ export function createSpecServer({
     handlerCache.clear()
   }
 
-  const projectSummary = p => {
+  const projectSummary = (p, devRoutesBySlug = new Map()) => {
     const tree = buildDocTree(p)
     const openComments = readComments(p, { status: "open" })
+    const devPreviews = devRoutesBySlug.get(p.slug) || []
     return {
       slug: p.slug,
       name: p.name,
@@ -87,6 +89,7 @@ export function createSpecServer({
       basePath: `/${p.slug}/`,
       indexUrl: `/${p.slug}/index.json`,
       llmsUrl: `/${p.slug}/llms.txt`,
+      devPreviews,
     }
   }
 
@@ -156,7 +159,8 @@ export function createSpecServer({
     if (pathname === "/~/spec" || pathname.startsWith("/~/spec/")) {
       const subPath = pathname === "/~/spec" ? "" : pathname.slice("/~/spec".length)
       const selfProj = activeProjects.find(p => p.slug === "spec") || selfProject
-      await getHandler(selfProj, "/~/spec")(req, res, { subPath, auth })
+      const devPreviews = loadDevRoutesRegistry(devRoutesFile).get(selfProj.slug) || []
+      await getHandler(selfProj, "/~/spec")(req, res, { subPath, auth, devPreviews })
       return
     }
 
@@ -264,9 +268,10 @@ export function createSpecServer({
           else staticProjects.push(result.project)
         }
         refreshProjects()
+        const devRoutesBySlug = loadDevRoutesRegistry(devRoutesFile)
         sendJson(res, 200, {
           ok: result.ok,
-          project: projectSummary(result.project),
+          project: projectSummary(result.project, devRoutesBySlug),
           created: result.created,
           updated: result.updated,
           preserved: result.preserved,
@@ -288,10 +293,11 @@ export function createSpecServer({
         res.end("Method Not Allowed\n")
         return
       }
+      const devRoutesBySlug = loadDevRoutesRegistry(devRoutesFile)
       sendJson(
         res,
         200,
-        { projects: activeProjects.map(projectSummary) },
+        { projects: activeProjects.map(p => projectSummary(p, devRoutesBySlug)) },
         { headOnly, authActive }
       )
       return
@@ -304,7 +310,8 @@ export function createSpecServer({
         res.end("Method Not Allowed\n")
         return
       }
-      const summaries = activeProjects.map(projectSummary)
+      const devRoutesBySlug = loadDevRoutesRegistry(devRoutesFile)
+      const summaries = activeProjects.map(p => projectSummary(p, devRoutesBySlug))
       const cfStatus = inspectCloudflareTunnelStatus(authConfig)
       sendText(
         res,
@@ -323,7 +330,8 @@ export function createSpecServer({
       const rest = segMatch[2] || ""
       const proj = activeProjects.find(p => p.slug === slug)
       if (proj) {
-        await getHandler(proj, `/${slug}`)(req, res, { subPath: rest, auth })
+        const devPreviews = loadDevRoutesRegistry(devRoutesFile).get(proj.slug) || []
+        await getHandler(proj, `/${slug}`)(req, res, { subPath: rest, auth, devPreviews })
         return
       }
     }

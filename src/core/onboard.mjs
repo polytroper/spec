@@ -210,6 +210,7 @@ export function buildSynthesisPrompt({ name, slug, context, stack, tools }) {
     "   - Populate `docs/ui-ux-principles.md` (or mark headless/CLI-only if no UI exists).",
     "   - Record consequential choices as ADRs under `docs/decisions/` and index them in `docs/decisions/README.md`.",
     `   - Wire the \`/~/spec/\` dev adapter (${stack.adapter}) so collaborators can browse without private access.`,
+    "   - Document and follow the portable Dev Server Contract: honor `PORT`/`HOST`, serve from `/`, mount `/~/spec/`, and respect `DEV_ALLOWED_HOSTS` + `X-Forwarded-Host`/`X-Forwarded-Proto`.",
     `   - Keep enabled personal tools (${tools.join(", ")}) up to date via \`./bin/spec-sync\`.`,
     "",
     "3. Run `spec check --dir .` and resolve any broken links, missing `<!-- sources: ... -->` headers, or manifest drift."
@@ -321,6 +322,7 @@ function renderManagedAgentsBlock({ name, tools, ownership, themePolicy }) {
     "- Update relevant docs/ADRs in the same change as consequential behavior or architecture changes.",
     "- Check `tmp/kb_comments.jsonl` for open human review notes from the KB UI.",
     `- Enabled personal tools: \`${toolList}\`. Keep them up to date with \`./bin/spec-sync\` (cooldown-throttled, fail-open; pointer bumps stay unstaged until committed or \`./bin/spec-sync --commit\`).`,
+    "- Dev server contract: honor `PORT` and `HOST`, serve cleanly from `/` with `/~/spec/` mounted in dev, and respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` so any reverse proxy can expose branch previews automatically.",
     paletteLine,
     "- Always write \"Hack Club\" with that exact capitalization.",
     MANAGED_END,
@@ -492,6 +494,7 @@ export function onboardRepo({
     themePolicy,
     tools,
     sync: { cooldownSec: Number(existingCfg.sync?.cooldownSec ?? 21600) },
+    ...(existingCfg.dev && typeof existingCfg.dev === "object" ? { dev: existingCfg.dev } : {}),
   }
   const cfgPath = path.join(absRoot, "spec.config.json")
   const hadCfg = fs.existsSync(cfgPath)
@@ -544,7 +547,7 @@ export function onboardRepo({
   )
   writeIfMissing(
     "docs/engineering-principles.md",
-    `# Engineering Principles\n\n1. Keep architecture decisions documented in [decisions/](decisions/README.md).\n2. Serve project docs in development at \`/~/spec/\` via \`${inspection.stack.adapter}\`.\n3. Keep enabled personal tools (${tools.join(", ")}) updated via \`./bin/spec-sync\`.\n`
+    `# Engineering Principles\n\n1. Keep architecture decisions documented in [decisions/](decisions/README.md).\n2. Serve project docs in development at \`/~/spec/\` via \`${inspection.stack.adapter}\`.\n3. Follow the portable Dev Server Contract: honor \`PORT\` and \`HOST\`, serve cleanly from \`/\` (avoid hardcoded subpath prefixes), mount \`/~/spec/\` in dev, and respect \`DEV_ALLOWED_HOSTS\`, \`X-Forwarded-Host\`, and \`X-Forwarded-Proto\`.\n4. Keep enabled personal tools (${tools.join(", ")}) updated via \`./bin/spec-sync\`.\n`
   )
   writeIfMissing(
     "docs/ui-ux-principles.md",

@@ -45,8 +45,18 @@ Host-specific configuration lives outside this public repository:
 - `~/.config/spec/projects.json` (or `SPEC_PROJECTS_FILE`) — registered projects and repo paths.
 - `~/.config/audit/apps.json` (or `SPEC_AUDIT_REGISTRY_FILE`) — updated automatically when `audit` is selected during onboarding.
 - `SPEC_SCAN_DIRS` — colon/comma-separated parent directories allowed for `/setup` discovery and onboarding.
+- `SPEC_DEV_ROUTES_FILE` (or `--dev-routes=PATH`) — optional JSON file (`{ "routes": [{ "slug", "branch", "host", "url", "port", "source" }] }`) read fail-open to render active dev-preview links on `/`, `/api/projects`, and `/<slug>/`. Only `http:`/`https:` URLs are rendered.
 - `SPEC_CF_ACCESS_TEAM_DOMAIN`, `SPEC_CF_ACCESS_AUD`, `SPEC_CF_ACCESS_EMAILS`, `SPEC_TRUST_CLOUDFLARE` — optional fail-closed Cloudflare Access JWT verification.
 - `SPEC_AUTH` — optional HTTP Basic Auth (`user:pass`).
+
+## Portable Dev Server Contract
+
+Onboarded projects stay host-agnostic while working seamlessly behind any reverse proxy or branch preview router:
+
+- Honor `PORT` and `HOST` environment variables so multiple worktrees/branches can run concurrently.
+- Serve cleanly from `/` (avoid hardcoded subpath prefixes) and mount `/~/spec/` in dev.
+- Respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` in dev mode.
+- Optional `dev` metadata (`command`, `defaultPort`, `basePath`, `healthPath`) is preserved in `spec.config.json`.
 
 ## Drop-in `/~/spec/` Dev Adapters
 

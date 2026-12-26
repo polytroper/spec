@@ -21,6 +21,7 @@ description: >-
 3. **Dual-serving & AI endpoints**:
    - In dev, browse `/~/spec/` (plus `/~/spec/index.json`, `/~/spec/llms.txt`, `/~/spec/raw/<path>.md`, `/~/spec/comments.json`).
    - On the central console, browse `/<slug>/` (and `/setup` to onboard or create projects).
+   - Follow the portable dev-server contract: honor `PORT`/`HOST`, serve cleanly from `/`, mount `/~/spec/`, and respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` (optional `dev` block in `spec.config.json`).
 4. **Personal tools sync**:
    - Run `./bin/spec-sync` to pull latest `vendor/<tool>` submodules (cooldown-throttled, fail-open, leaves bumps unstaged).
    - Use `./bin/spec-sync --check` to inspect outdated tools or `./bin/spec-sync --commit` to commit pointer bumps explicitly.

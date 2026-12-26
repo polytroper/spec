@@ -200,3 +200,140 @@ test("dev server and Node middleware dual-serve /~/spec/", async () => {
     }
   )
 })
+
+test("central server renders safe devPreviews from devRoutesFile and onboard emits dev-server contract", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "spec-dev-routes-test-"))
+  const scanDir = path.join(tmp, "projects")
+  const sampleRepo = path.join(scanDir, "preview-app")
+  const projectsFile = path.join(tmp, "projects.json")
+  const auditFile = path.join(tmp, "apps.json")
+  const routesFile = path.join(tmp, "routes.json")
+  const missingRoutesFile = path.join(tmp, "does-not-exist.json")
+
+  try {
+    fs.mkdirSync(sampleRepo, { recursive: true })
+    fs.writeFileSync(path.join(sampleRepo, "README.md"), "# Preview App\n")
+    execFileSync("git", ["init", "-b", "main"], { cwd: sampleRepo, stdio: "ignore" })
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: sampleRepo, stdio: "ignore" })
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: sampleRepo, stdio: "ignore" })
+    execFileSync("git", ["add", "."], { cwd: sampleRepo, stdio: "ignore" })
+    execFileSync("git", ["commit", "-m", "init"], { cwd: sampleRepo, stdio: "ignore" })
+
+    fs.writeFileSync(
+      routesFile,
+      JSON.stringify({
+        routes: [
+          {
+            slug: "spec",
+            branch: "main",
+            host: "spec--main.example.test",
+            url: "https://spec--main.example.test/",
+            port: 5173,
+            source: "auto",
+          },
+          {
+            slug: "spec",
+            branch: "evil",
+            host: "evil.example.test",
+            url: "javascript:alert(1)",
+            port: 5174,
+            source: "auto",
+          },
+          {
+            slug: "spec",
+            branch: "broken",
+            host: "broken.example.test",
+            url: "not-a-valid-url",
+            port: 5175,
+            source: "auto",
+          },
+        ],
+      })
+    )
+
+    // Valid devRoutesFile renders safe https link and filters unsafe/invalid URLs
+    await withEphemeralServer(
+      () =>
+        createSpecServer({
+          projects: [
+            {
+              slug: "spec",
+              name: "spec",
+              repoRoot: SPEC_ROOT,
+              isSelf: true,
+            },
+          ],
+          projectsFile,
+          auditRegistryFile: auditFile,
+          devRoutesFile: routesFile,
+          scanDirs: [scanDir],
+          authConfig: { trustProxy: false },
+        }),
+      async baseUrl => {
+        const api = await (await fetch(`${baseUrl}/api/projects`)).json()
+        const specProj = api.projects.find(p => p.slug === "spec")
+        assert.ok(specProj)
+        assert.equal(specProj.devPreviews.length, 1)
+        assert.equal(specProj.devPreviews[0].branch, "main")
+        assert.equal(specProj.devPreviews[0].url, "https://spec--main.example.test/")
+
+        const fleetHtml = await (await fetch(`${baseUrl}/`)).text()
+        assert.match(fleetHtml, /href="https:\/\/spec--main\.example\.test\/"/)
+        assert.match(fleetHtml, /dev: main ↗/)
+        assert.doesNotMatch(fleetHtml, /javascript:alert/)
+        assert.doesNotMatch(fleetHtml, /broken\.example\.test/)
+
+        const kbHtml = await (await fetch(`${baseUrl}/spec/`)).text()
+        assert.match(kbHtml, /Active dev previews:/)
+        assert.match(kbHtml, /href="https:\/\/spec--main\.example\.test\/"/)
+        assert.doesNotMatch(kbHtml, /javascript:alert/)
+
+        // Onboard emits dev-server contract into docs/engineering-principles.md and AGENTS.md
+        const obRes = await fetch(`${baseUrl}/setup/onboard`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Origin: baseUrl },
+          body: JSON.stringify({
+            dir: sampleRepo,
+            slug: "preview-app",
+            name: "Preview App",
+            tools: ["spec"],
+            installSubmodules: false,
+            installHooks: false,
+          }),
+        })
+        assert.equal(obRes.status, 200)
+        const eng = fs.readFileSync(path.join(sampleRepo, "docs/engineering-principles.md"), "utf8")
+        assert.match(eng, /DEV_ALLOWED_HOSTS/)
+        assert.match(eng, /X-Forwarded-Host/)
+        assert.match(eng, /X-Forwarded-Proto/)
+        const agents = fs.readFileSync(path.join(sampleRepo, "AGENTS.md"), "utf8")
+        assert.match(agents, /Dev server contract:/)
+        assert.match(agents, /DEV_ALLOWED_HOSTS/)
+      }
+    )
+
+    // Missing devRoutesFile fails open cleanly
+    await withEphemeralServer(
+      () =>
+        createSpecServer({
+          projects: [
+            {
+              slug: "spec",
+              name: "spec",
+              repoRoot: SPEC_ROOT,
+              isSelf: true,
+            },
+          ],
+          devRoutesFile: missingRoutesFile,
+          authConfig: { trustProxy: false },
+        }),
+      async baseUrl => {
+        const api = await (await fetch(`${baseUrl}/api/projects`)).json()
+        assert.deepEqual(api.projects[0].devPreviews, [])
+        assert.equal((await fetch(`${baseUrl}/`)).status, 200)
+      }
+    )
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})

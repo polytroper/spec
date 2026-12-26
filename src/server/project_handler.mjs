@@ -114,7 +114,7 @@ export function createProjectSpecHandler({
 } = {}) {
   const bp = String(basePath || "/~/spec").replace(/\/+$/, "")
 
-  return async function handleProjectRequest(req, res, { subPath = null, auth = null } = {}) {
+  return async function handleProjectRequest(req, res, { subPath = null, auth = null, devPreviews = [] } = {}) {
     const method = req.method || "GET"
     const headOnly = method === "HEAD"
     let urlObj
@@ -259,7 +259,7 @@ export function createProjectSpecHandler({
       sendText(
         res,
         200,
-        renderKbHtml({ project, tree, doc, basePath: bp, centralMode, theme }),
+        renderKbHtml({ project, tree, doc, basePath: bp, centralMode, theme, devPreviews }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )
@@ -282,7 +282,7 @@ export function createProjectSpecHandler({
     sendText(
       res,
       200,
-      renderKbHtml({ project, tree, doc, basePath: bp, centralMode, theme }),
+      renderKbHtml({ project, tree, doc, basePath: bp, centralMode, theme, devPreviews }),
       "text/html; charset=utf-8",
       { headOnly, authActive }
     )

@@ -19,6 +19,12 @@ export function resolveAuditRegistryFile(override = null) {
   return path.join(os.homedir(), ".config/audit/apps.json")
 }
 
+export function resolveDevRoutesFile(override = null) {
+  if (override) return path.resolve(override)
+  if (process.env.SPEC_DEV_ROUTES_FILE) return path.resolve(process.env.SPEC_DEV_ROUTES_FILE)
+  return null
+}
+
 export function resolveScanDirs(override = null) {
   const raw = override !== null ? override : (process.env.SPEC_SCAN_DIRS || "")
   const list = Array.isArray(raw)

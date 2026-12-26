@@ -4,6 +4,7 @@ import {
   SPEC_ROOT,
   atomicWriteJson,
   resolveAuditRegistryFile,
+  resolveDevRoutesFile,
   resolveProjectsFile,
   safeReadJson,
 } from "./env.mjs"
@@ -63,6 +64,23 @@ export function normalizeProject(entry, { defaultRoot = SPEC_ROOT } = {}) {
       ? ["spec"]
       : ["spec", "audit", "palette"]
   const cooldownSec = Number(merged.sync?.cooldownSec ?? DEFAULT_COOLDOWN_SEC)
+  const dev =
+    merged.dev && typeof merged.dev === "object"
+      ? {
+          ...(typeof merged.dev.command === "string" && merged.dev.command.trim()
+            ? { command: merged.dev.command.trim() }
+            : {}),
+          ...(Number.isInteger(Number(merged.dev.defaultPort)) && Number(merged.dev.defaultPort) > 0 && Number(merged.dev.defaultPort) <= 65535
+            ? { defaultPort: Number(merged.dev.defaultPort) }
+            : {}),
+          ...(typeof merged.dev.basePath === "string" && merged.dev.basePath.trim()
+            ? { basePath: merged.dev.basePath.trim() }
+            : {}),
+          ...(typeof merged.dev.healthPath === "string" && merged.dev.healthPath.trim()
+            ? { healthPath: merged.dev.healthPath.trim() }
+            : {}),
+        }
+      : null
 
   return {
     slug,
@@ -80,8 +98,43 @@ export function normalizeProject(entry, { defaultRoot = SPEC_ROOT } = {}) {
     sync: {
       cooldownSec: Number.isFinite(cooldownSec) && cooldownSec >= 0 ? cooldownSec : DEFAULT_COOLDOWN_SEC,
     },
+    ...(dev && Object.keys(dev).length ? { dev } : {}),
     isSelf: Boolean(merged.isSelf),
   }
+}
+
+export function loadDevRoutesRegistry(devRoutesFile = resolveDevRoutesFile()) {
+  const bySlug = new Map()
+  if (!devRoutesFile) return bySlug
+  const raw = safeReadJson(devRoutesFile, null)
+  const list = Array.isArray(raw?.routes) ? raw.routes : []
+  for (const r of list) {
+    if (!r || typeof r !== "object" || !r.slug || !r.url) continue
+    let parsed
+    try {
+      parsed = new URL(String(r.url))
+    } catch {
+      continue
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") continue
+    const slug = String(r.slug).trim().toLowerCase()
+    if (!SLUG_RE.test(slug)) continue
+    const entry = {
+      slug,
+      branch: String(r.branch || "dev"),
+      host: String(r.host || parsed.host),
+      url: parsed.href,
+      port: Number.isInteger(Number(r.port)) ? Number(r.port) : null,
+      source: String(r.source || "auto"),
+    }
+    const existing = bySlug.get(slug) || []
+    existing.push(entry)
+    bySlug.set(slug, existing)
+  }
+  for (const arr of bySlug.values()) {
+    arr.sort((a, b) => a.branch.localeCompare(b.branch) || a.host.localeCompare(b.host))
+  }
+  return bySlug
 }
 
 export function loadProjectsRegistry(projectsFile = resolveProjectsFile()) {
@@ -111,6 +164,7 @@ export function saveProjectsRegistry(projectsFile = resolveProjectsFile(), entri
     ownership: p.ownership || "personal",
     themePolicy: p.themePolicy || (p.ownership === "hackclub" ? "project-custom" : "polytroper-palette"),
     tools: Array.isArray(p.tools) ? p.tools : ["spec"],
+    ...(p.dev && Object.keys(p.dev).length ? { dev: p.dev } : {}),
     ...(p.isSelf ? { isSelf: true } : {}),
   }))
   atomicWriteJson(projectsFile, { projects: clean })

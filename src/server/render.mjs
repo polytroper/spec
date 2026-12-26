@@ -87,6 +87,15 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, version
             p.openCommentsCount > 0
               ? `<span class="pill pill--warn">${p.openCommentsCount} open</span>`
               : `<span class="pill pill--ok">${p.totalDocs} doc${p.totalDocs === 1 ? "" : "s"}</span>`
+          const previewsHtml =
+            Array.isArray(p.devPreviews) && p.devPreviews.length
+              ? `<div class="card__previews">${p.devPreviews
+                  .map(
+                    d =>
+                      `<a class="pill pill--ok dev-preview-link" href="${escapeAttr(d.url)}" target="_blank" rel="noopener noreferrer">dev: ${escapeHtml(d.branch)} ↗</a>`
+                  )
+                  .join("")}</div>`
+              : ""
           return `<article class="card" data-project-card>
             <div class="card__head">
               <h3 class="card__title"><a href="${escapeAttr(base)}">${escapeHtml(p.name)}</a></h3>
@@ -97,6 +106,7 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, version
               <span class="pill ${ownerCls}">${escapeHtml(p.ownership)}</span>
               ${toolsPills}
             </div>
+            ${previewsHtml}
             <div class="card__links">
               <a class="btn btn--sm btn--primary" href="${escapeAttr(base)}">Open KB</a>
               <a class="btn btn--sm btn--ghost" href="${escapeAttr(`${base}index.json`)}">index.json</a>
@@ -155,7 +165,7 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, version
   })
 }
 
-export function renderKbHtml({ project, tree, doc, basePath = "/~/spec", centralMode = false, theme }) {
+export function renderKbHtml({ project, tree, doc, basePath = "/~/spec", centralMode = false, theme, devPreviews = [] }) {
   const bp = basePath.replace(/\/+$/, "")
   const homeHref = `${bp}/`
   const currentPath = doc?.path || ""
@@ -229,6 +239,18 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~/spec", central
     <a href="${escapeAttr(`${bp}/llms.txt`)}">llms.txt</a>
     <a href="${escapeAttr(`${bp}/comments.json`)}">comments.json</a>
   </div>`
+  const previewsBar =
+    centralMode && Array.isArray(devPreviews) && devPreviews.length
+      ? `<div class="kb-previews-bar">
+    <span>Active dev previews:</span>
+    ${devPreviews
+      .map(
+        d =>
+          `<a class="pill pill--ok dev-preview-link" href="${escapeAttr(d.url)}" target="_blank" rel="noopener noreferrer">dev: ${escapeHtml(d.branch)} ↗</a>`
+      )
+      .join("")}
+  </div>`
+      : ""
 
   const articleHtml = doc
     ? (doc.hasH1 ? doc.html : `<h1>${escapeHtml(doc.title)}</h1>\n${doc.html}`)
@@ -270,6 +292,7 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~/spec", central
   <main id="main" class="kb__main">
     ${crumbsHtml}
     ${aiBar}
+    ${previewsBar}
     <article class="kb__content prose" data-kb-content>${articleHtml}</article>
   </main>
 
