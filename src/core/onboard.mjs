@@ -333,6 +333,7 @@ function renderManagedAgentsBlock({ name, tools, ownership, themePolicy }) {
     paletteLine,
     ...(authLine ? [authLine] : []),
     "- Always write \"Hack Club\" with that exact capitalization.",
+    "- **Clickable live deployment links at the bottom of replies:** End change/deploy replies with a **Live Links** section of real clickable Markdown hyperlinks (e.g. [https://app.indy.rip](https://app.indy.rip) — never backticked URLs or bare relative paths), top-level live URL first plus relevant sub-pages.",
     MANAGED_END,
   ].join("\n")
 }

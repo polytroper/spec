@@ -18,4 +18,5 @@ Shared baseline inherited by every `spec`-enabled project. Read alongside the pr
 
 - Keep enabled personal tools synced via `./bin/spec-sync` (cooldown-throttled, fail-open).
 - Always write "Hack Club" with that exact capitalization.
+- **Clickable live deployment links at the bottom of replies:** Whenever finishing changes or deploying an app, end the reply with a **Live Links** section containing actual clickable Markdown hyperlinks (e.g. [https://app.indy.rip](https://app.indy.rip) — never backticked URLs or bare relative paths like `/login`). Always put the top-level live deployment URL first, followed by any relevant sub-page hyperlinks changed or verified.
 - Never commit private host paths, tokens, secrets, or `.dev.vars`.

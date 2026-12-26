@@ -31,3 +31,5 @@ description: >-
    - Keep private `vendor/auth` and `vendor/design` off Hack Club (`github.com/hackclub/`) repositories by default.
 6. **Verify**:
    - Run `spec check --dir . --fail-on=med` before finishing.
+7. **Reporting live links**:
+   - Whenever finishing changes or deploying an app, end your reply with a **Live Links** section containing actual clickable Markdown hyperlinks (e.g. [https://app.indy.rip](https://app.indy.rip) — never backticked URLs or bare relative paths like `/login`). Always put the top-level live deployment URL first, followed by any relevant sub-page hyperlinks changed or verified.

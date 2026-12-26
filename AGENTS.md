@@ -10,6 +10,7 @@
 - Theme policy: `polytroper-design` (personal repository; prefer `polytroper/design` via `vendor/design` when installed; supersedes deprecated `polytroper/palette`).
 - Auth policy: use `auth` (`vendor/auth` / `auth.indy.rip`) for personal app authentication, Cloudflare Access env sync, OIDC, or forward-auth.
 - Always write "Hack Club" with that exact capitalization.
+- **Clickable live deployment links at the bottom of replies:** End change/deploy replies with a **Live Links** section of real clickable Markdown hyperlinks (e.g. [https://app.indy.rip](https://app.indy.rip) — never backticked URLs or bare relative paths), top-level live URL first plus relevant sub-pages.
 <!-- spec:managed:end -->
 
 ## Public Repository Hygiene (non-negotiable)
