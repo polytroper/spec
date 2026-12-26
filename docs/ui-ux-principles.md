@@ -6,3 +6,4 @@
 4. **3-column reading comfort:** Sticky left document tree with live filter, centered `760px` prose column with captioned `<figure>` screenshots and freshness footers, and sticky right comments rail with inline selection commenting.
 5. **Mobile & touch parity:** Desktop `mouseup`/`keyup` plus debounced touch `selectionchange` support; responsive stacking below `1080px`; `>= 44px` touch targets on narrow screens; zero horizontal overflow down to `320px`.
 6. **Reduced motion & zero external requests:** `@media (prefers-reduced-motion: reduce)` disables transitions and animations; no external CDN fonts, scripts, or beacons are loaded.
+7. **Clear, concise, sleek pages:** Do not clutter pages with unnecessary copy explaining every feature, control, or workflow. Prioritize clarity, clean hierarchy, and usability over explanatory prose.

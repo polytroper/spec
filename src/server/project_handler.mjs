@@ -1,4 +1,6 @@
 import fs from "node:fs"
+import { loadBaseSpec } from "../core/base_spec.mjs"
+import { SPEC_ROOT, resolveBaseSpecFile } from "../core/env.mjs"
 import {
   buildDocTree,
   buildKbIndex,
@@ -111,6 +113,8 @@ export function createProjectSpecHandler({
   centralMode = false,
   theme = loadTheme(),
   authActive = false,
+  baseSpecFile = resolveBaseSpecFile(),
+  specRoot = SPEC_ROOT,
 } = {}) {
   const bp = String(basePath || "/~/spec").replace(/\/+$/, "")
 
@@ -203,12 +207,17 @@ export function createProjectSpecHandler({
     }
 
     // AI-first metadata endpoints
+    if (decodedRel === "/base.md" || decodedRel === "/base/raw") {
+      const baseSpec = loadBaseSpec({ baseSpecFile, specRoot })
+      sendText(res, 200, baseSpec.markdown, "text/markdown; charset=utf-8", { headOnly, authActive })
+      return true
+    }
     if (decodedRel === "/index.json") {
-      sendJson(res, 200, buildKbIndex(project, { basePath: bp }), { headOnly, authActive })
+      sendJson(res, 200, buildKbIndex(project, { basePath: bp, centralMode }), { headOnly, authActive })
       return true
     }
     if (decodedRel === "/llms.txt") {
-      sendText(res, 200, renderLlmsTxt(project, { basePath: bp }), "text/plain; charset=utf-8", { headOnly, authActive })
+      sendText(res, 200, renderLlmsTxt(project, { basePath: bp, centralMode }), "text/plain; charset=utf-8", { headOnly, authActive })
       return true
     }
     if (decodedRel === "/comments" || decodedRel === "/comments.json") {

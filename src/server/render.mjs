@@ -4,7 +4,7 @@ import { escapeAttr, escapeHtml } from "../core/markdown.mjs"
 import { docHref, formatDocLabel } from "../core/kb.mjs"
 import { renderThemeCss } from "../theme/palette.mjs"
 import { SPEC_STYLES } from "./styles.mjs"
-import { FLEET_FILTER_JS, KB_CLIENT_JS, SETUP_CLIENT_JS } from "./client.mjs"
+import { BASE_SPEC_CLIENT_JS, FLEET_FILTER_JS, KB_CLIENT_JS, SETUP_CLIENT_JS } from "./client.mjs"
 
 function renderShell({ title, body, theme, script = "" }) {
   const themeCss = renderThemeCss(theme)
@@ -72,8 +72,9 @@ function renderTreeNode(node, { currentPath, openCounts, basePath, depth = 0 }) 
 
 export function renderFleetHtml({ projects = [], theme, cfStatus = null, version = "0.1.0" }) {
   const rightLinks = [
+    { href: "/base", label: "Base spec" },
     { href: "/~/spec/", label: "/~/spec/" },
-    { href: "/setup", label: "+ Setup / Onboard", accent: true },
+    { href: "/setup", label: "+ Setup", accent: true },
   ]
   const cardsHtml = projects.length
     ? projects
@@ -132,15 +133,16 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, version
   <section class="hero">
     <div>
       <h1 class="hero__title">spec knowledgebase console</h1>
-      <p class="hero__sub">Wiki-style project documentation for both AI agents and human reviewers, served centrally here and simultaneously under <code>/~/spec/</code> in every project dev environment.</p>
+      <p class="hero__sub">Project specs, ADRs, and review notes.</p>
       <div class="meta-row">
         <span class="pill pill--info">${projects.length} project${projects.length === 1 ? "" : "s"}</span>
         ${themeBadge}
         ${authBadge}
       </div>
     </div>
-    <div>
-      <a class="btn btn--primary" href="/setup">Onboard or create project</a>
+    <div class="hero__actions">
+      <a class="btn btn--ghost" href="/base">Base spec</a>
+      <a class="btn btn--primary" href="/setup">Setup</a>
     </div>
   </section>
 
@@ -261,10 +263,12 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~/spec", central
   const rightLinks = centralMode
     ? [
         { href: "/", label: "All projects" },
+        { href: "/base", label: "Base spec" },
         { href: "/setup", label: "Setup" },
         { href: `${bp}/llms.txt`, label: "llms.txt" },
       ]
     : [
+        { href: `${bp}/base.md`, label: "base.md" },
         { href: `${bp}/index.json`, label: "index.json" },
         { href: `${bp}/llms.txt`, label: "llms.txt" },
       ]
@@ -303,7 +307,7 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~/spec", central
       <span>Comments</span>
       <span class="pill" data-kb-open-count>${pageOpenCount}</span>
     </div>
-    <p class="kb__comments-hint">Select text in the document to comment inline, or leave a page note below.</p>
+    <p class="kb__comments-hint">Select text to comment.</p>
     <button type="button" class="btn btn--sm kb__page-note-btn" data-kb-page-note>+ Add page note</button>
     <div data-kb-comments-list>
       <p class="kb__comments-empty">No comments on this page yet.</p>
@@ -322,6 +326,7 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~/spec", central
 export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme }) {
   const rightLinks = [
     { href: "/", label: "All projects" },
+    { href: "/base", label: "Base spec" },
     { href: "/~/spec/", label: "/~/spec/" },
   ]
   const toolCheckboxes = toolsCatalog
@@ -351,8 +356,7 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme }) {
 <main id="main" class="page-shell" data-setup-app>
   <section class="hero">
     <div>
-      <h1 class="hero__title">Setup &amp; onboard repository</h1>
-      <p class="hero__sub">Initialize a new project with the default personal tool loadout, or onboard an existing repository while preserving every existing doc and AI guide.</p>
+      <h1 class="hero__title">Setup</h1>
     </div>
   </section>
 
@@ -365,7 +369,6 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme }) {
     <div class="panel">
       <div id="panel-discover">
         <h2>Discovered repositories</h2>
-        <p class="field__hint">Select a repository to inspect its stack, ownership, AI context, and existing personal tools.</p>
         <div id="repo-list" class="repo-list" style="margin-top:12px">
           <p class="kb__comments-empty">Loading repositories...</p>
         </div>
@@ -443,6 +446,58 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme }) {
     body,
     theme,
     script: SETUP_CLIENT_JS,
+  })
+}
+
+export function renderBaseSpecHtml({ baseSpec, theme }) {
+  const rightLinks = [
+    { href: "/", label: "All projects" },
+    { href: "/setup", label: "Setup" },
+    { href: "/base.md", label: "base.md" },
+  ]
+  const statusLabel = baseSpec.customized ? "Customized" : "Default"
+  const statusCls = baseSpec.customized ? "pill pill--ok" : "pill pill--info"
+  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec / base", centralMode: true, rightLinks })}
+<main id="main" class="page-shell" data-base-app>
+  <section class="hero base-head">
+    <div>
+      <h1 class="hero__title">${escapeHtml(baseSpec.title || "Standard Base Spec")}</h1>
+      <div class="meta-row">
+        <span id="base-status" class="${statusCls}">${statusLabel}</span>
+        <a class="pill" href="/base.md">base.md</a>
+      </div>
+    </div>
+    <div class="base-actions" role="tablist" aria-label="Base spec mode">
+      <button type="button" id="base-tab-view" class="tab is-active" role="tab" aria-selected="true" aria-controls="base-view-panel">View</button>
+      <button type="button" id="base-tab-edit" class="tab" role="tab" aria-selected="false" aria-controls="base-edit-panel">Edit</button>
+    </div>
+  </section>
+
+  <section id="base-view-panel" class="panel" role="tabpanel" aria-labelledby="base-tab-view">
+    <article id="base-rendered" class="base-doc prose">${baseSpec.bodyHtml}</article>
+  </section>
+
+  <section id="base-edit-panel" class="panel" role="tabpanel" aria-labelledby="base-tab-edit" hidden>
+    <form id="base-form">
+      <label class="sr-only" for="base-editor">Standard Base Spec Markdown</label>
+      <textarea id="base-editor" class="textarea base-editor" rows="22" spellcheck="false">${escapeHtml(baseSpec.markdown)}</textarea>
+      <div class="base-edit-bar">
+        <div class="base-edit-bar__left">
+          <button type="submit" id="base-save" class="btn btn--primary">Save</button>
+          <button type="button" id="base-cancel" class="btn btn--ghost">Cancel</button>
+          <button type="button" id="base-reset" class="btn btn--ghost"${baseSpec.customized ? "" : " hidden"}>Reset to default</button>
+        </div>
+        <span id="base-feedback" class="base-feedback" role="status" aria-live="polite"></span>
+      </div>
+    </form>
+  </section>
+</main>`
+
+  return renderShell({
+    title: "Standard Base Spec · spec",
+    body,
+    theme,
+    script: BASE_SPEC_CLIENT_JS,
   })
 }
 

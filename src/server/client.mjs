@@ -534,3 +534,121 @@ export const FLEET_FILTER_JS = `(() => {
   });
 })();
 `
+
+export const BASE_SPEC_CLIENT_JS = `(() => {
+  const app = document.querySelector("[data-base-app]");
+  if (!app) return;
+
+  const tabView = document.getElementById("base-tab-view");
+  const tabEdit = document.getElementById("base-tab-edit");
+  const viewPanel = document.getElementById("base-view-panel");
+  const editPanel = document.getElementById("base-edit-panel");
+  const rendered = document.getElementById("base-rendered");
+  const form = document.getElementById("base-form");
+  const editor = document.getElementById("base-editor");
+  const saveBtn = document.getElementById("base-save");
+  const cancelBtn = document.getElementById("base-cancel");
+  const resetBtn = document.getElementById("base-reset");
+  const statusEl = document.getElementById("base-status");
+  const feedbackEl = document.getElementById("base-feedback");
+
+  let savedMarkdown = editor.value;
+
+  function setFeedback(text, kind = "") {
+    feedbackEl.textContent = text;
+    feedbackEl.className = "base-feedback" + (kind ? " base-feedback--" + kind : "");
+  }
+
+  function setMode(mode) {
+    const editing = mode === "edit";
+    tabView.classList.toggle("is-active", !editing);
+    tabView.setAttribute("aria-selected", String(!editing));
+    tabEdit.classList.toggle("is-active", editing);
+    tabEdit.setAttribute("aria-selected", String(editing));
+    viewPanel.hidden = editing;
+    editPanel.hidden = !editing;
+    if (editing) editor.focus();
+  }
+
+  function applyData(data) {
+    savedMarkdown = data.markdown || "";
+    editor.value = savedMarkdown;
+    rendered.innerHTML = data.bodyHtml || "";
+    const customized = Boolean(data.customized);
+    statusEl.textContent = customized ? "Customized" : "Default";
+    statusEl.className = customized ? "pill pill--ok" : "pill pill--info";
+    resetBtn.hidden = !customized;
+  }
+
+  function updateDirty() {
+    if (editor.value !== savedMarkdown) setFeedback("Unsaved");
+    else if (feedbackEl.textContent === "Unsaved") setFeedback("");
+  }
+
+  tabView.addEventListener("click", () => setMode("view"));
+  tabEdit.addEventListener("click", () => setMode("edit"));
+  editor.addEventListener("input", updateDirty);
+
+  editor.addEventListener("keydown", e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  cancelBtn.addEventListener("click", () => {
+    editor.value = savedMarkdown;
+    setFeedback("");
+    setMode("view");
+  });
+
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    saveBtn.disabled = true;
+    setFeedback("Saving...");
+    try {
+      const res = await fetch("/api/base", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ markdown: editor.value }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data.error || "Save failed", "bad");
+        return;
+      }
+      applyData(data);
+      setFeedback("Saved", "ok");
+      setMode("view");
+    } catch {
+      setFeedback("Network error", "bad");
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  resetBtn.addEventListener("click", async () => {
+    if (!confirm("Reset Standard Base Spec to the shipped default?")) return;
+    resetBtn.disabled = true;
+    setFeedback("Resetting...");
+    try {
+      const res = await fetch("/api/base/reset", {
+        method: "POST",
+        headers: { Accept: "application/json" },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data.error || "Reset failed", "bad");
+        return;
+      }
+      applyData(data);
+      setFeedback("Reset to default", "ok");
+      setMode("view");
+    } catch {
+      setFeedback("Network error", "bad");
+    } finally {
+      resetBtn.disabled = false;
+    }
+  });
+})();
+`

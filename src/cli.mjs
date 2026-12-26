@@ -1,9 +1,10 @@
 import fs from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
+import { loadBaseSpec, resetBaseSpec } from "./core/base_spec.mjs"
 import { loadAuthConfigFromEnv } from "./core/cloudflare.mjs"
 import { loadProjectsRegistry, normalizeProject } from "./core/config.mjs"
-import { SPEC_ROOT, resolveAuditRegistryFile, resolveDevRoutesFile, resolveProjectsFile, resolveScanDirs } from "./core/env.mjs"
+import { SPEC_ROOT, resolveAuditRegistryFile, resolveBaseSpecFile, resolveDevRoutesFile, resolveProjectsFile, resolveScanDirs } from "./core/env.mjs"
 import { buildDocTree, buildKbIndex, checkKb, readComments, renderLlmsTxt, safeDocPath } from "./core/kb.mjs"
 import { inspectRepo, onboardRepo } from "./core/onboard.mjs"
 import { installSyncHooks, syncTools } from "./core/tools.mjs"
@@ -43,6 +44,7 @@ Commands:
   inspect                      Inspect an existing repo for AI context, stack, and tools
   onboard                      Onboard an existing repo or create a new spec-enabled project
   projects                     List projects registered in ~/.config/spec/projects.json
+  base [read|reset]            Print or reset the shared Standard Base Spec
   palette <status|check|sync>  Inspect, verify WCAG AA contrast, or sync vendor/design (legacy: vendor/palette)
 
 Options:
@@ -51,6 +53,7 @@ Options:
   --host=HOST                  Bind address for serve/dev (default: 127.0.0.1)
   --port=PORT                  Bind port for serve/dev (serve: 4120, dev: 4121)
   --projects=PATH              Override ~/.config/spec/projects.json path
+  --base-spec=PATH             Override ~/.config/spec/base-spec.md path
   --dev-routes=PATH            Optional JSON file of active dev preview routes (SPEC_DEV_ROUTES_FILE)
   --scan-dirs=DIRS             Colon/comma-separated discovery directories for /setup
   --slug=SLUG                  Project slug for onboard
@@ -90,9 +93,10 @@ async function main() {
     const port = Number(typeof flags.port === "string" ? flags.port : (process.env.SPEC_PORT || 4120))
     const projectsFile = resolveProjectsFile(typeof flags.projects === "string" ? flags.projects : null)
     const devRoutesFile = resolveDevRoutesFile(typeof flags["dev-routes"] === "string" ? flags["dev-routes"] : null)
+    const baseSpecFile = resolveBaseSpecFile(typeof flags["base-spec"] === "string" ? flags["base-spec"] : null)
     const scanDirs = resolveScanDirs(typeof flags["scan-dirs"] === "string" ? flags["scan-dirs"] : null)
     const authConfig = loadAuthConfigFromEnv(process.env)
-    const server = createSpecServer({ projectsFile, devRoutesFile, scanDirs, authConfig, selfRoot: SPEC_ROOT })
+    const server = createSpecServer({ projectsFile, devRoutesFile, baseSpecFile, scanDirs, authConfig, selfRoot: SPEC_ROOT })
     const shutdown = sig => {
       console.log(`[spec] Received ${sig}, shutting down...`)
       server.close(() => process.exit(0))
@@ -127,6 +131,30 @@ async function main() {
       console.log(`[spec dev] Serving ${rootDir} at http://${host}:${port}${bp}/`)
     })
     return
+  }
+
+  if (cmd === "base") {
+    const action = sub || "read"
+    const baseSpecFile = resolveBaseSpecFile(typeof flags["base-spec"] === "string" ? flags["base-spec"] : null)
+    if (action === "reset") {
+      const res = resetBaseSpec({ baseSpecFile, specRoot: SPEC_ROOT })
+      if (flags.json) {
+        console.log(JSON.stringify(res, null, 2))
+      } else {
+        console.log(`[spec base] reset to default (${res.title})`)
+      }
+      return
+    }
+    if (action === "read") {
+      const res = loadBaseSpec({ baseSpecFile, specRoot: SPEC_ROOT })
+      if (flags.json) {
+        console.log(JSON.stringify(res, null, 2))
+      } else {
+        process.stdout.write(res.markdown)
+      }
+      return
+    }
+    throw new Error(`Unknown base subcommand: ${action}`)
   }
 
   if (cmd === "projects") {

@@ -7,7 +7,7 @@ export default {
   name: "spec",
   description: "Wiki-style knowledgebase for AI and human consumption with /~/spec/ dual-serving and personal tool auto-sync.",
   ownership: "personal",
-  themePolicy: "polytroper-palette",
+  themePolicy: "polytroper-design",
   targetBranch: "main",
   suites: {
     kb: {
@@ -42,24 +42,25 @@ export default {
       ],
     },
     security: {
-      routes: ["/", "/spec/", "/~/spec/", "/setup", "/api/projects"],
+      routes: ["/", "/base", "/spec/", "/~/spec/", "/setup", "/api/projects", "/api/base"],
       failOn: "med",
     },
     accessibility: {
-      routes: ["/", "/spec/", "/~/spec/", "/setup"],
+      routes: ["/", "/base", "/spec/", "/~/spec/", "/setup"],
       failOn: "med",
     },
     "user-friendliness": {
-      routes: ["/", "/spec/", "/~/spec/", "/setup"],
+      routes: ["/", "/base", "/spec/", "/~/spec/", "/setup"],
       failOn: "med",
       interactions: [
         { route: "/setup", selector: "#tab-new", expectChange: false },
+        { route: "/base", selector: "#base-tab-edit", expectChange: false },
         { route: "/spec/", selector: "[data-kb-page-note]", expectChange: false },
       ],
     },
     performance: {
-      routes: ["/", "/spec/", "/setup"],
-      endpoints: ["/health", "/api/projects", "/spec/index.json", "/spec/llms.txt", "/~/spec/index.json"],
+      routes: ["/", "/base", "/spec/", "/setup"],
+      endpoints: ["/health", "/api/projects", "/api/base", "/base.md", "/spec/index.json", "/spec/llms.txt", "/~/spec/index.json"],
       failOn: "med",
       budgets: {
         maxTtfbMs: 600,
@@ -140,7 +141,7 @@ export default {
       priority: "static",
       browser: false,
       failOn: "med",
-      description: "Verifies vendor/palette and fallback.css WCAG AA contrast, zero hex overlap, zero hardcoded hex in render/styles, and zero private paths.",
+      description: "Verifies vendor/design (or legacy vendor/palette) and fallback.css WCAG AA contrast, zero hex overlap, zero hardcoded hex in render/styles, and zero private paths.",
       async check({ rootDir }) {
         const findings = []
         const theme = loadTheme(rootDir)
@@ -155,7 +156,7 @@ export default {
         ])
         for (const f of rogue.findings) findings.push({ direction: "palette", ...f })
 
-        if (theme.mode === "polytroper-palette") {
+        if (theme.mode === "polytroper-design" || theme.mode === "polytroper-palette") {
           const paletteHexes = new Set(Object.values(theme.tokens).map(h => h.toLowerCase()))
           const overlap = Object.values(fallback.tokens).filter(h => paletteHexes.has(h.toLowerCase()))
           if (overlap.length > 0) {

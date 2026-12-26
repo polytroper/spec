@@ -337,3 +337,110 @@ test("central server renders safe devPreviews from devRoutesFile and onboard emi
     fs.rmSync(tmp, { recursive: true, force: true })
   }
 })
+
+test("Standard Base Spec view, raw markdown, editor CRUD, reset, CSRF, single H1, and auth gate", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "spec-base-test-"))
+  const baseSpecFile = path.join(tmp, "base-spec.md")
+  try {
+    await withEphemeralServer(
+      () =>
+        createSpecServer({
+          projects: [{ slug: "spec", name: "spec", repoRoot: SPEC_ROOT, isSelf: true }],
+          baseSpecFile,
+          authConfig: { trustProxy: false },
+        }),
+      async baseUrl => {
+        const redir = await fetch(`${baseUrl}/base/`, { redirect: "manual" })
+        assert.equal(redir.status, 302)
+        assert.equal(redir.headers.get("location"), "/base")
+
+        const pageRes = await fetch(`${baseUrl}/base`)
+        assert.equal(pageRes.status, 200)
+        const pageHtml = await pageRes.text()
+        assert.match(pageHtml, /Standard Base Spec/)
+        assert.equal((pageHtml.match(/<h1\b/gi) || []).length, 1)
+
+        const rawDefault = await (await fetch(`${baseUrl}/base.md`)).text()
+        assert.match(rawDefault, /Clear, concise, sleek pages/)
+        assert.equal(await (await fetch(`${baseUrl}/~/spec/base.md`)).text(), rawDefault)
+
+        const idx = await (await fetch(`${baseUrl}/spec/index.json`)).json()
+        assert.equal(idx.baseSpecUrl, "/base.md")
+        assert.equal(idx.baseSpecHtmlUrl, "/base")
+        const llms = await (await fetch(`${baseUrl}/spec/llms.txt`)).text()
+        assert.match(llms, /Base Spec: \/base\.md/)
+
+        const apiDefault = await (await fetch(`${baseUrl}/api/base`)).json()
+        assert.equal(apiDefault.source, "default")
+        assert.equal(apiDefault.customized, false)
+        assert.equal(apiDefault.filePath, undefined)
+        assert.ok(!JSON.stringify(apiDefault).includes(baseSpecFile))
+
+        // Cross-origin save rejected
+        const csrfRes = await fetch(`${baseUrl}/api/base`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", Origin: "https://evil.example" },
+          body: JSON.stringify({ markdown: "# Hacked\n" }),
+        })
+        assert.equal(csrfRes.status, 403)
+
+        // Blank save rejected
+        const emptyRes = await fetch(`${baseUrl}/api/base`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", Origin: baseUrl },
+          body: JSON.stringify({ markdown: "   \n" }),
+        })
+        assert.equal(emptyRes.status, 400)
+
+        // Unsupported method returns 405
+        assert.equal((await fetch(`${baseUrl}/api/base`, { method: "DELETE" })).status, 405)
+
+        // Same-origin save persists custom override and keeps single H1
+        const customMd = "# Custom Base Spec\n\nKeep UI sleek.\n\n# Extra Heading\n\nDetails.\n"
+        const saveRes = await fetch(`${baseUrl}/api/base`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", Origin: baseUrl },
+          body: JSON.stringify({ markdown: customMd }),
+        })
+        assert.equal(saveRes.status, 200)
+        const saved = await saveRes.json()
+        assert.equal(saved.ok, true)
+        assert.equal(saved.source, "custom")
+        assert.equal(saved.customized, true)
+
+        assert.equal(await (await fetch(`${baseUrl}/base.md`)).text(), customMd)
+        assert.equal(await (await fetch(`${baseUrl}/~/spec/base.md`)).text(), customMd)
+        const customPageHtml = await (await fetch(`${baseUrl}/base`)).text()
+        assert.equal((customPageHtml.match(/<h1\b/gi) || []).length, 1)
+        assert.match(customPageHtml, /Keep UI sleek\./)
+
+        // Reset restores default
+        const resetRes = await fetch(`${baseUrl}/api/base/reset`, {
+          method: "POST",
+          headers: { Origin: baseUrl },
+        })
+        assert.equal(resetRes.status, 200)
+        const resetData = await resetRes.json()
+        assert.equal(resetData.source, "default")
+        assert.equal(resetData.customized, false)
+        assert.match(await (await fetch(`${baseUrl}/base.md`)).text(), /Clear, concise, sleek pages/)
+      }
+    )
+
+    // Cloudflare Access fail-closed on /base and /api/base
+    await withEphemeralServer(
+      () =>
+        createSpecServer({
+          selfRoot: SPEC_ROOT,
+          baseSpecFile,
+          authConfig: { teamDomain: "team.cloudflareaccess.com", audience: "aud-xyz" },
+        }),
+      async baseUrl => {
+        assert.equal((await fetch(`${baseUrl}/base`)).status, 401)
+        assert.equal((await fetch(`${baseUrl}/api/base`, { method: "PUT" })).status, 401)
+      }
+    )
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})

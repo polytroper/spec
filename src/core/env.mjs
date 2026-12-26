@@ -25,6 +25,12 @@ export function resolveDevRoutesFile(override = null) {
   return null
 }
 
+export function resolveBaseSpecFile(override = null) {
+  if (override) return path.resolve(override)
+  if (process.env.SPEC_BASE_SPEC_FILE) return path.resolve(process.env.SPEC_BASE_SPEC_FILE)
+  return path.join(os.homedir(), ".config/spec/base-spec.md")
+}
+
 export function resolveScanDirs(override = null) {
   const raw = override !== null ? override : (process.env.SPEC_SCAN_DIRS || "")
   const list = Array.isArray(raw)

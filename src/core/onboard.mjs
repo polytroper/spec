@@ -325,6 +325,7 @@ function renderManagedAgentsBlock({ name, tools, ownership, themePolicy }) {
     `## spec Knowledgebase & Personal Tools (${name})`,
     "",
     "- Read `docs/README.md`, `docs/engineering-principles.md`, `docs/ui-ux-principles.md`, and `docs/decisions/README.md` before changing a subsystem.",
+    "- Read the shared Base Standard Spec (`spec base` or `vendor/spec/docs/base-spec.md`) alongside this repo's `docs/`.",
     "- Update relevant docs/ADRs in the same change as consequential behavior or architecture changes.",
     "- Check `tmp/kb_comments.jsonl` for open human review notes from the KB UI.",
     `- Enabled personal tools: \`${toolList}\`. Keep them up to date with \`./bin/spec-sync\` (cooldown-throttled, fail-open; pointer bumps stay unstaged until committed or \`./bin/spec-sync --commit\`).`,
@@ -559,8 +560,8 @@ export function onboardRepo({
   writeIfMissing(
     "docs/ui-ux-principles.md",
     ownership === "hackclub"
-      ? `# UI/UX Principles\n\n1. Follow this Hack Club project's custom design system (\`themePolicy: project-custom\`).\n2. Maintain WCAG 2.1 AA contrast, visible keyboard focus, and mobile responsiveness.\n`
-      : `# UI/UX Principles\n\n1. Default to \`polytroper/design\` (\`vendor/design\`, palette \`indy\`) for personal apps (supersedes deprecated \`polytroper/palette\`).\n2. Maintain WCAG 2.1 AA contrast (>= 4.5:1), visible focus indicators, reduced-motion support, and 320px reflow.\n`
+      ? `# UI/UX Principles\n\n1. Keep pages clear, concise, and sleek; avoid unnecessary copy explaining every feature.\n2. Follow this Hack Club project's custom design system (\`themePolicy: project-custom\`).\n3. Maintain WCAG 2.1 AA contrast, visible keyboard focus, and mobile responsiveness.\n`
+      : `# UI/UX Principles\n\n1. Keep pages clear, concise, and sleek; avoid unnecessary copy explaining every feature.\n2. Default to \`polytroper/design\` (\`vendor/design\`, palette \`indy\`) for personal apps (supersedes deprecated \`polytroper/palette\`).\n3. Maintain WCAG 2.1 AA contrast (>= 4.5:1), visible focus indicators, reduced-motion support, and 320px reflow.\n`
   )
   writeIfMissing(
     "docs/decisions/template.md",

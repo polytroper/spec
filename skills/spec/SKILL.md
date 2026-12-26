@@ -9,6 +9,7 @@ description: >-
 # `spec` Knowledgebase Workflow
 
 1. **Before modifying a subsystem**, read:
+   - Shared Base Standard Spec (`spec base`, `/base.md`, or `vendor/spec/docs/base-spec.md`)
    - `docs/README.md`
    - `docs/engineering-principles.md`
    - `docs/ui-ux-principles.md`
@@ -20,7 +21,7 @@ description: >-
    - Update `docs/ui/screenshots.manifest.json` when UI screenshots change.
 3. **Dual-serving & AI endpoints**:
    - In dev, browse `/~/spec/` (plus `/~/spec/index.json`, `/~/spec/llms.txt`, `/~/spec/raw/<path>.md`, `/~/spec/comments.json`).
-   - On the central console, browse `/<slug>/` (and `/setup` to onboard or create projects).
+   - On the central console, browse `/<slug>/`, `/base` (edit the shared Base Standard Spec), and `/setup` to onboard or create projects.
    - Follow the portable dev-server contract: honor `PORT`/`HOST`, serve cleanly from `/`, mount `/~/spec/`, and respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` (optional `dev` block in `spec.config.json`).
 4. **Personal tools sync**:
    - Run `./bin/spec-sync` to pull latest `vendor/<tool>` submodules (`spec`, `audit`, `design`, `auth` — cooldown-throttled, fail-open, leaves bumps unstaged).

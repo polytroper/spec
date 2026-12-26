@@ -16,6 +16,7 @@ export const IMAGE_TYPES = {
 
 const TOP_ORDER = [
   "README.md",
+  "base-spec.md",
   "engineering-principles.md",
   "ui-ux-principles.md",
   "onboarding-context.md",
@@ -471,7 +472,7 @@ export function renderKbDocument(project, docPath, { basePath = "" } = {}) {
   }
 }
 
-export function buildKbIndex(project, { basePath = "/~/spec" } = {}) {
+export function buildKbIndex(project, { basePath = "/~/spec", centralMode = false } = {}) {
   const bp = normalizeBasePath(basePath)
   const tree = buildDocTree(project)
   const openComments = readComments(project, { status: "open" })
@@ -503,6 +504,8 @@ export function buildKbIndex(project, { basePath = "/~/spec" } = {}) {
     themePolicy: project.themePolicy,
     tools: project.tools,
     basePath: `${bp}/`,
+    baseSpecUrl: centralMode ? "/base.md" : `${bp}/base.md`,
+    baseSpecHtmlUrl: centralMode ? "/base" : `${bp}/base.md`,
     llmsUrl: `${bp}/llms.txt`,
     commentsUrl: `${bp}/comments.json`,
     totalDocs: docs.length,
@@ -511,14 +514,15 @@ export function buildKbIndex(project, { basePath = "/~/spec" } = {}) {
   }
 }
 
-export function renderLlmsTxt(project, { basePath = "/~/spec" } = {}) {
-  const idx = buildKbIndex(project, { basePath })
+export function renderLlmsTxt(project, { basePath = "/~/spec", centralMode = false } = {}) {
+  const idx = buildKbIndex(project, { basePath, centralMode })
   const lines = [
     `# ${project.name}`,
     "",
     `> ${project.description || `Knowledgebase for ${project.name}.`}`,
     "",
     `Base URL: ${idx.basePath}`,
+    `Base Spec: ${idx.baseSpecUrl}`,
     `Index JSON: ${idx.basePath}index.json`,
     `Open Comments: ${idx.openCommentsCount} (${idx.commentsUrl})`,
     "",

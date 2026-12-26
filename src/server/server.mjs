@@ -1,9 +1,10 @@
 import http from "node:http"
 import os from "node:os"
 import path from "node:path"
+import { MAX_BASE_SPEC_BYTES, loadBaseSpec, resetBaseSpec, saveBaseSpec } from "../core/base_spec.mjs"
 import { authorizeRequest, inspectCloudflareTunnelStatus, loadAuthConfigFromEnv } from "../core/cloudflare.mjs"
 import { loadProjectsRegistry, loadDevRoutesRegistry, normalizeProject } from "../core/config.mjs"
-import { SPEC_ROOT, resolveAuditRegistryFile, resolveDevRoutesFile, resolveProjectsFile, resolveScanDirs } from "../core/env.mjs"
+import { SPEC_ROOT, resolveAuditRegistryFile, resolveBaseSpecFile, resolveDevRoutesFile, resolveProjectsFile, resolveScanDirs } from "../core/env.mjs"
 import { buildDocTree, readComments } from "../core/kb.mjs"
 import { discoverRepos, inspectRepo, isPathAllowed, onboardRepo } from "../core/onboard.mjs"
 import { listToolsCatalog } from "../core/tools.mjs"
@@ -17,13 +18,14 @@ import {
   sendText,
   setSecurityHeaders,
 } from "./project_handler.mjs"
-import { renderFleetHtml, renderNotFoundHtml, renderSetupHtml } from "./render.mjs"
+import { renderBaseSpecHtml, renderFleetHtml, renderNotFoundHtml, renderSetupHtml } from "./render.mjs"
 
 export function createSpecServer({
   projects = null,
   projectsFile = resolveProjectsFile(),
   auditRegistryFile = resolveAuditRegistryFile(),
   devRoutesFile = resolveDevRoutesFile(),
+  baseSpecFile = resolveBaseSpecFile(),
   scanDirs = resolveScanDirs(),
   authConfig = loadAuthConfigFromEnv(),
   selfRoot = SPEC_ROOT,
@@ -62,6 +64,8 @@ export function createSpecServer({
         centralMode: true,
         theme,
         authActive,
+        baseSpecFile,
+        specRoot: selfRoot,
       })
       handlerCache.set(key, h)
     }
@@ -161,6 +165,143 @@ export function createSpecServer({
       const selfProj = activeProjects.find(p => p.slug === "spec") || selfProject
       const devPreviews = loadDevRoutesRegistry(devRoutesFile).get(selfProj.slug) || []
       await getHandler(selfProj, "/~/spec")(req, res, { subPath, auth, devPreviews })
+      return
+    }
+
+    // Standard Base Spec view, raw markdown, and editor API
+    if (pathname === "/base/") {
+      if (method !== "GET" && method !== "HEAD") {
+        setSecurityHeaders(res, { authActive })
+        res.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" })
+        res.end("Method Not Allowed\n")
+        return
+      }
+      setSecurityHeaders(res, { authActive })
+      res.writeHead(302, { Location: "/base" })
+      res.end()
+      return
+    }
+
+    if (pathname === "/base") {
+      if (method !== "GET" && method !== "HEAD") {
+        setSecurityHeaders(res, { authActive })
+        res.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" })
+        res.end("Method Not Allowed\n")
+        return
+      }
+      const baseSpec = loadBaseSpec({ baseSpecFile, specRoot: selfRoot })
+      sendText(
+        res,
+        200,
+        renderBaseSpecHtml({ baseSpec, theme }),
+        "text/html; charset=utf-8",
+        { headOnly, authActive }
+      )
+      return
+    }
+
+    if (pathname === "/base.md" || pathname === "/base/raw") {
+      if (method !== "GET" && method !== "HEAD") {
+        setSecurityHeaders(res, { authActive })
+        res.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" })
+        res.end("Method Not Allowed\n")
+        return
+      }
+      const baseSpec = loadBaseSpec({ baseSpecFile, specRoot: selfRoot })
+      sendText(res, 200, baseSpec.markdown, "text/markdown; charset=utf-8", { headOnly, authActive })
+      return
+    }
+
+    if (pathname === "/api/base") {
+      if (method === "GET" || method === "HEAD") {
+        const baseSpec = loadBaseSpec({ baseSpecFile, specRoot: selfRoot })
+        sendJson(
+          res,
+          200,
+          {
+            title: baseSpec.title,
+            markdown: baseSpec.markdown,
+            html: baseSpec.html,
+            bodyHtml: baseSpec.bodyHtml,
+            source: baseSpec.source,
+            customized: baseSpec.customized,
+            updatedAt: baseSpec.updatedAt,
+            url: "/base",
+            rawUrl: "/base.md",
+          },
+          { headOnly, authActive }
+        )
+        return
+      }
+      if (method === "PUT" || method === "POST") {
+        if (!isSameOriginRequest(req)) {
+          sendJson(res, 403, { error: "Cross-origin request rejected" }, { authActive })
+          return
+        }
+        try {
+          const body = await readJsonBody(req, { maxBytes: MAX_BASE_SPEC_BYTES + 4096 })
+          const saved = saveBaseSpec(body.markdown, { baseSpecFile, specRoot: selfRoot })
+          sendJson(
+            res,
+            200,
+            {
+              ok: true,
+              title: saved.title,
+              markdown: saved.markdown,
+              html: saved.html,
+              bodyHtml: saved.bodyHtml,
+              source: saved.source,
+              customized: saved.customized,
+              updatedAt: saved.updatedAt,
+              url: "/base",
+              rawUrl: "/base.md",
+            },
+            { authActive }
+          )
+        } catch (err) {
+          sendJson(res, err?.status || 400, { error: err?.message || "Could not save base spec" }, { authActive })
+        }
+        return
+      }
+      setSecurityHeaders(res, { authActive })
+      res.writeHead(405, { Allow: "GET, HEAD, PUT, POST", "Content-Type": "text/plain; charset=utf-8" })
+      res.end("Method Not Allowed\n")
+      return
+    }
+
+    if (pathname === "/api/base/reset") {
+      if (method !== "POST") {
+        setSecurityHeaders(res, { authActive })
+        res.writeHead(405, { Allow: "POST", "Content-Type": "text/plain; charset=utf-8" })
+        res.end("Method Not Allowed\n")
+        return
+      }
+      if (!isSameOriginRequest(req)) {
+        sendJson(res, 403, { error: "Cross-origin request rejected" }, { authActive })
+        return
+      }
+      try {
+        const reset = resetBaseSpec({ baseSpecFile, specRoot: selfRoot })
+        sendJson(
+          res,
+          200,
+          {
+            ok: true,
+            title: reset.title,
+            markdown: reset.markdown,
+            html: reset.html,
+            bodyHtml: reset.bodyHtml,
+            source: reset.source,
+            customized: reset.customized,
+            updatedAt: reset.updatedAt,
+            url: "/base",
+            rawUrl: "/base.md",
+          },
+          { authActive }
+        )
+      } catch (err) {
+        sendJson(res, err?.status || 400, { error: err?.message || "Could not reset base spec" }, { authActive })
+      }
       return
     }
 
@@ -357,6 +498,7 @@ export function createSpecServer({
 export function createDevSpecServer({
   rootDir = process.cwd(),
   basePath = "/~/spec",
+  baseSpecFile = resolveBaseSpecFile(),
   theme = loadTheme(),
 } = {}) {
   const absRoot = path.resolve(rootDir)
@@ -368,6 +510,8 @@ export function createDevSpecServer({
     centralMode: false,
     theme,
     authActive: false,
+    baseSpecFile,
+    specRoot: SPEC_ROOT,
   })
 
   return http.createServer(async (req, res) => {
