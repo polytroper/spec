@@ -114,7 +114,7 @@ function buildSubTree(dir, rel) {
     .filter(e => e.isDirectory() && !e.name.startsWith("."))
     .sort((a, b) => a.name.localeCompare(b.name))
   const files = entries
-    .filter(e => e.isFile() && !e.name.startsWith(".") && e.name.endsWith(".md") && e.name !== "README.md")
+    .filter(e => e.isFile() && !e.name.startsWith(".") && e.name.endsWith(".md") && e.name !== "README.md" && !(rel === "ui" && e.name === "template.md"))
     .sort((a, b) => a.name.localeCompare(b.name))
 
   const children = []
@@ -300,7 +300,7 @@ export function buildDocTree(project) {
     }
   }
 
-  const allDocs = walkMarkdownFiles(docsRoot).filter(p => !p.endsWith("decisions/template.md"))
+  const allDocs = walkMarkdownFiles(docsRoot).filter(p => !p.endsWith("decisions/template.md") && p !== "ui/template.md")
   return {
     top,
     guides,
@@ -567,11 +567,12 @@ export function checkKb(project) {
     return { ok: false, findings, stats: { totalDocs: 0, adrs: 0, openComments: 0 } }
   }
 
-  // 1. UI guide <!-- sources: ... --> validation
+  // 1. UI guide <!-- sources: ... --> and required section validation
   const uiDir = path.join(docsRoot, "ui")
   if (fs.existsSync(uiDir)) {
     for (const rel of walkMarkdownFiles(uiDir, docsRoot)) {
-      if (path.basename(rel) === "MAINTAINING.md") continue
+      const base = path.basename(rel)
+      if (rel === "ui/MAINTAINING.md" || rel === "ui/template.md" || base === "MAINTAINING.md" || base === "template.md") continue
       const md = safeReadText(path.join(docsRoot, rel), "")
       const sources = parseSourcesComment(md)
       if (!sources || !sources.length) {
@@ -581,22 +582,39 @@ export function checkKb(project) {
           file: `${project.docsDir}/${rel}`,
           msg: "UI guide is missing <!-- sources: ... --> header comment",
         })
-        continue
+      } else {
+        for (const src of sources) {
+          if (src.startsWith("/") || src.includes("..") || /[^\w.\-/]/.test(src)) {
+            findings.push({
+              severity: "med",
+              kind: "INVALID_SOURCE_PATH",
+              file: `${project.docsDir}/${rel}`,
+              msg: `Declared source path "${src}" is not a clean repo-relative path`,
+            })
+          } else if (!fs.existsSync(path.join(rootDir, src))) {
+            findings.push({
+              severity: "high",
+              kind: "MISSING_SOURCE",
+              file: `${project.docsDir}/${rel}`,
+              msg: `Declared source file "${src}" does not exist on disk`,
+            })
+          }
+        }
       }
-      for (const src of sources) {
-        if (src.startsWith("/") || src.includes("..") || /[^\w.\-/]/.test(src)) {
+
+      if (rel !== "ui/README.md" && rel !== "ui/components/README.md") {
+        const missing = []
+        if (!/^##\s+Purpose\b/im.test(md)) missing.push("Purpose")
+        if (!/^##\s+(?:Expected\s+User\s+Interactions|User\s+Interactions|Interactions)\b/im.test(md)) {
+          missing.push("Expected User Interactions")
+        }
+        if (!/^##\s+(?:Decision\s+Log|Decisions)\b/im.test(md)) missing.push("Decision Log")
+        if (missing.length) {
           findings.push({
             severity: "med",
-            kind: "INVALID_SOURCE_PATH",
+            kind: "MISSING_UI_SPEC_SECTION",
             file: `${project.docsDir}/${rel}`,
-            msg: `Declared source path "${src}" is not a clean repo-relative path`,
-          })
-        } else if (!fs.existsSync(path.join(rootDir, src))) {
-          findings.push({
-            severity: "high",
-            kind: "MISSING_SOURCE",
-            file: `${project.docsDir}/${rel}`,
-            msg: `Declared source file "${src}" does not exist on disk`,
+            msg: `UI spec page is missing required section(s): ${missing.join(", ")}`,
           })
         }
       }
@@ -689,7 +707,7 @@ export function checkKb(project) {
   }
 
   // 3. Relative markdown cross-links
-  const allDocs = walkMarkdownFiles(docsRoot).filter(r => r !== "decisions/template.md")
+  const allDocs = walkMarkdownFiles(docsRoot).filter(r => r !== "decisions/template.md" && r !== "ui/template.md")
   for (const rel of allDocs) {
     const abs = path.join(docsRoot, rel)
     const dir = path.dirname(abs)

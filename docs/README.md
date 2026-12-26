@@ -15,7 +15,7 @@ Welcome to `spec`, the wiki-style knowledgebase built for both AI coding agents 
 - [Standard Base Spec](base-spec.md)
 - [Engineering Principles](engineering-principles.md)
 - [UI/UX Principles](ui-ux-principles.md)
-- [Interface Guides](ui/README.md)
+- [Interface Guides](ui/README.md) — per-page, per-tab, and complex component specs
 - [Architecture Decision Records](decisions/README.md)
 
 ## Quickstart

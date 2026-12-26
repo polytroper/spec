@@ -31,7 +31,8 @@ function makeFixtureRepo() {
   fs.writeFileSync(path.join(dir, "docs/engineering-principles.md"), "# Principles\n\nKeep it simple.\n")
   fs.writeFileSync(path.join(dir, "docs/ui/README.md"), "<!-- sources: src/app.js -->\n\n# UI Guides\n")
   fs.writeFileSync(path.join(dir, "docs/ui/MAINTAINING.md"), "# Maintaining\n")
-  fs.writeFileSync(path.join(dir, "docs/ui/editor/README.md"), "<!-- sources: src/app.js -->\n\n# Editor\n\n![Shot](images/ok.png)\n\n![Missing shot](images/missing.png)\n")
+  fs.writeFileSync(path.join(dir, "docs/ui/template.md"), "<!-- sources: src/app.js -->\n\n# Template\n\n## Purpose\n\n## Expected User Interactions\n\n## Decision Log\n")
+  fs.writeFileSync(path.join(dir, "docs/ui/editor/README.md"), "<!-- sources: src/app.js -->\n\n# Editor\n\n## Purpose\n\nEdit scenes.\n\n## Expected User Interactions\n\n- Click controls.\n\n## Decision Log\n\n- **2026-12-26:** Initial editor spec.\n\n![Shot](images/ok.png)\n\n![Missing shot](images/missing.png)\n")
   fs.writeFileSync(path.join(dir, "docs/ui/editor/images/ok.png"), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
   fs.writeFileSync(path.join(dir, "docs/guides/howto.md"), "# How To\n\nBack to [home](../README.md).\n")
   fs.writeFileSync(path.join(dir, "docs/decisions/README.md"), "# ADRs\n\n- [0001](0001-init.md)\n")
@@ -64,6 +65,8 @@ test("doc tree, link rewriting, figure promotion, placeholders, and sources foot
     const tree = buildDocTree(project)
     assert.deepEqual(tree.top, ["README.md", "engineering-principles.md"])
     assert.equal(tree.guidesIndex, "ui/README.md")
+    assert.ok(!tree.guides.some(g => g.name === "template"))
+    assert.ok(!tree.allDocs.includes("ui/template.md"))
     assert.equal(tree.sections.length, 1)
     assert.equal(tree.sections[0].name, "guides")
     assert.deepEqual(tree.decisions, ["decisions/README.md", "decisions/0001-init.md"])
@@ -137,6 +140,18 @@ test("JSONL comment CRUD, index.json, llms.txt, and checkKb", () => {
     const reopened = setCommentStatus(project, c.id, "open")
     assert.equal(reopened.status, "open")
     assert.equal(readComments(project, { status: "open" }).length, 1)
+
+    // UI spec missing required sections triggers med finding
+    setCommentStatus(project, c.id, "resolved")
+    fs.writeFileSync(path.join(dir, "docs/ui/incomplete.md"), "<!-- sources: src/app.js -->\n\n# Incomplete\n\nOnly notes.\n")
+    const chkMissing = checkKb(project)
+    assert.equal(chkMissing.ok, false)
+    const missingFinding = chkMissing.findings.find(f => f.kind === "MISSING_UI_SPEC_SECTION")
+    assert.ok(missingFinding)
+    assert.equal(missingFinding.severity, "med")
+    assert.match(missingFinding.msg, /Purpose/)
+    assert.match(missingFinding.msg, /Expected User Interactions/)
+    assert.match(missingFinding.msg, /Decision Log/)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }

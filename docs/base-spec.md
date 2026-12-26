@@ -8,6 +8,15 @@ Shared baseline inherited by every `spec`-enabled project. Read alongside the pr
 2. **Design & theme policy:** Personal repositories default to `polytroper/design` (`vendor/design`, palette `indy`) with zero hardcoded hex colors in UI templates or styles. Hack Club repositories stay `themePolicy: "project-custom"` and never pull private personal design/auth tools.
 3. **Accessibility & responsiveness:** WCAG 2.1 AA contrast (`>= 4.5:1`), semantic landmarks (`<header>`, `<nav>`, `<main id="main">`), single `<h1>`, visible `:focus-visible` outlines, `prefers-reduced-motion` support, comfortable touch targets, and zero horizontal overflow down to `320px`.
 
+## Page, Tab & Component Specs
+
+1. **One spec page per surface:** Every app with a UI maintains a dedicated spec page under `docs/ui/` (indexed in `docs/ui/README.md`) for every major page, every major tab, and every complex component within a page. Copy `docs/ui/template.md` when creating a new one.
+2. **Required sections:** Every page, tab, and complex component spec declares `<!-- sources: path/a, path/b -->` and includes:
+   - `## Purpose` — the surface's job-to-be-done and tailored visual/layout intent.
+   - `## Expected User Interactions` — controls, flows, states, keyboard/touch behavior, and scope boundaries.
+   - `## Decision Log` — dated, append-only log of design, layout, copy, and interaction decisions (why chosen, alternatives rejected, ADR links) so agents can reason about the surface.
+3. **Purpose-tailored visual design:** Design each page around its own spec so layout, hierarchy, and craft fit its purpose instead of reusing generic templates. Verified by `spec check --fail-on=med`.
+
 ## Architecture & Security
 
 1. **Fail-closed auth:** Use `polytroper/auth` (`vendor/auth`) / Cloudflare Access JWT verification for personal web apps. Never trust raw identity headers; enforce same-origin checks on mutations.

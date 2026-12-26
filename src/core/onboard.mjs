@@ -212,6 +212,7 @@ export function buildSynthesisPrompt({ name, slug, context, stack, tools }) {
     "   - Populate `docs/engineering-principles.md` with real invariants and verification commands.",
     "   - Populate `docs/ui-ux-principles.md` (or mark headless/CLI-only if no UI exists).",
     "   - Record consequential choices as ADRs under `docs/decisions/` and index them in `docs/decisions/README.md`.",
+    "   - Document every major page, major tab, and complex component under `docs/ui/` (copy `docs/ui/template.md`) with `<!-- sources: ... -->`, `## Purpose`, `## Expected User Interactions`, and `## Decision Log`, and index them in `docs/ui/README.md`.",
     `   - Wire the \`/spec/\` dev adapter (${stack.adapter}) so collaborators can browse without private access.`,
     "   - Document and follow the portable Dev Server Contract: honor `PORT`/`HOST`, serve from `/`, mount `/spec/`, and respect `DEV_ALLOWED_HOSTS` + `X-Forwarded-Host`/`X-Forwarded-Proto`.",
     `   - Keep enabled personal tools (${tools.join(", ")}) up to date via \`./bin/spec-sync\`.`,
@@ -326,6 +327,7 @@ function renderManagedAgentsBlock({ name, tools, ownership, themePolicy }) {
     "",
     "- Read `docs/README.md`, `docs/engineering-principles.md`, `docs/ui-ux-principles.md`, and `docs/decisions/README.md` before changing a subsystem.",
     "- Read the shared Base Standard Spec (`spec base` or `vendor/spec/docs/base-spec.md`) alongside this repo's `docs/`.",
+    "- Before changing a UI page, tab, or complex component, read its dedicated spec under `docs/ui/` (`## Purpose`, `## Expected User Interactions`, `## Decision Log`) and update it in the same change.",
     "- Update relevant docs/ADRs in the same change as consequential behavior or architecture changes.",
     "- Check `tmp/kb_comments.jsonl` for open human review notes from the KB UI.",
     `- Enabled personal tools: \`${toolList}\`. Keep them up to date with \`./bin/spec-sync\` (cooldown-throttled, fail-open; pointer bumps stay unstaged until committed or \`./bin/spec-sync --commit\`).`,
@@ -582,11 +584,15 @@ export function onboardRepo({
   )
   writeIfMissing(
     "docs/ui/README.md",
-    `<!-- sources: README.md, spec.config.json -->\n\n# Interface Guides\n\nDocument each major surface under \`docs/ui/\` with a valid \`<!-- sources: ... -->\` header.\n`
+    `<!-- sources: README.md, spec.config.json -->\n\n# Interface Guides\n\nMaintain one spec page under \`docs/ui/\` for every major page, every major tab, and every complex component (copy [\`template.md\`](template.md)). Each spec declares \`<!-- sources: ... -->\` and includes \`## Purpose\`, \`## Expected User Interactions\`, and \`## Decision Log\`.\n\n| Surface | Route / Scope | Spec |\n| --- | --- | --- |\n| — | — | Add rows as pages/tabs/components are specified |\n\nSee [MAINTAINING.md](MAINTAINING.md) for screenshot and verification rules.\n`
+  )
+  writeIfMissing(
+    "docs/ui/template.md",
+    `<!-- sources: path/to/file -->\n\n# Page / Tab / Component Name\n\n- **Route / Surface:** \`/\`\n- **Kind:** page | tab | component\n\n## Purpose\n\nState what this surface exists to do and how its visual design should feel tailored to that job.\n\n## Expected User Interactions\n\n- Primary flow and expected outcome.\n- Controls, states (empty/loading/error/success), and keyboard/touch behavior.\n- Scope boundaries (what does not belong here).\n\n## Decision Log\n\n- **YYYY-MM-DD:** Decision — why chosen, alternatives rejected, and related ADR links.\n`
   )
   writeIfMissing(
     "docs/ui/MAINTAINING.md",
-    `# Maintaining UI Guides\n\nEvery guide under \`docs/ui/\` (except this file) declares its source files via \`<!-- sources: path/a, path/b -->\`.\nScreenshots live in \`docs/ui/screenshots/\` and are tracked in \`docs/ui/screenshots.manifest.json\`.\n`
+    `# Maintaining UI Guides\n\nEvery major page, major tab, and complex component has a dedicated spec page under \`docs/ui/\` copied from \`template.md\`. Each page (except \`README.md\`, \`MAINTAINING.md\`, \`template.md\`, and \`components/README.md\`) declares its source files via \`<!-- sources: path/a, path/b -->\` and must include \`## Purpose\`, \`## Expected User Interactions\`, and \`## Decision Log\`.\n\nScreenshots live in \`docs/ui/screenshots/\` and are tracked in \`docs/ui/screenshots.manifest.json\`. Run \`spec check --dir . --fail-on=med\` to verify.\n`
   )
   writeIfMissing(
     "docs/ui/screenshots.manifest.json",

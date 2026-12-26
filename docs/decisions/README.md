@@ -13,3 +13,4 @@ One file per consequential choice. Supersede, don't rewrite.
 | [0007](0007-adopt-auth-personal-tool-and-origin-delegation.md) | accepted | Add `auth` as a default personal tool and support `SPEC_AUTH_URL` origin delegation |
 | [0008](0008-adopt-design-and-deprecate-palette.md) | accepted | Adopt `design` (`vendor/design`) as default personal tool and deprecate `palette` |
 | [0009](0009-editable-standard-base-spec.md) | accepted | Add editable Standard Base Spec (`/base`, `/base.md`, `spec base`) and concise UI copy rule |
+| [0010](0010-per-page-tab-and-component-ui-specs.md) | accepted | Require per-page, per-tab, and complex component UI specs (`Purpose`, `Expected User Interactions`, `Decision Log`) |

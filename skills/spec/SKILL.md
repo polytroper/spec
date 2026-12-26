@@ -13,11 +13,13 @@ description: >-
    - `docs/README.md`
    - `docs/engineering-principles.md`
    - `docs/ui-ux-principles.md`
+   - The relevant `docs/ui/` spec page(s) for any page, tab, or complex component you are modifying
    - `docs/decisions/README.md`
    - `tmp/kb_comments.jsonl` (or run `spec comments --status=open`)
 2. **When making a consequential change**, update the docs in the same change:
    - Record or supersede an ADR in `docs/decisions/` and update `docs/decisions/README.md`.
-   - Keep `<!-- sources: ... -->` comments accurate on every guide under `docs/ui/` (except `MAINTAINING.md`).
+   - Maintain a dedicated spec page under `docs/ui/` (copied from `docs/ui/template.md`, indexed in `docs/ui/README.md`) for every major page, major tab, and complex component with `<!-- sources: ... -->`, `## Purpose`, `## Expected User Interactions`, and `## Decision Log`.
+   - Keep `<!-- sources: ... -->` comments accurate on every guide under `docs/ui/` (except `MAINTAINING.md` and `template.md`).
    - Update `docs/ui/screenshots.manifest.json` when UI screenshots change.
 3. **Dual-serving & AI endpoints**:
    - In dev, browse `/spec/` (plus `/spec/index.json`, `/spec/llms.txt`, `/spec/raw/<path>.md`, `/spec/comments.json`).
