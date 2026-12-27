@@ -4,7 +4,14 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { execFileSync } from "node:child_process"
-import { defaultToolsForOwnership, installSyncHooks, syncTools } from "../src/core/tools.mjs"
+import {
+  defaultToolsForOwnership,
+  installSyncHooks,
+  resolveProjectToolLinks,
+  resolveToolBaseUrls,
+  sanitizeHttpUrl,
+  syncTools,
+} from "../src/core/tools.mjs"
 
 const FILE_PROTO_ENV = {
   ...process.env,
@@ -130,4 +137,154 @@ test("installSyncHooks installs post-checkout/post-merge and chains pre-existing
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test("sanitizeHttpUrl, resolveToolBaseUrls, and resolveProjectToolLinks handle overrides, derivation, fallbacks, and WCAG labels", () => {
+  assert.equal(sanitizeHttpUrl("https://audit.example.test/"), "https://audit.example.test/")
+  assert.equal(sanitizeHttpUrl("https://audit.example.test/", { stripTrailingSlash: true }), "https://audit.example.test")
+  assert.equal(sanitizeHttpUrl("http://127.0.0.1:4110/app/"), "http://127.0.0.1:4110/app/")
+  assert.equal(sanitizeHttpUrl("javascript:alert(1)"), null)
+  assert.equal(sanitizeHttpUrl("data:text/html,hi"), null)
+  assert.equal(sanitizeHttpUrl("not-a-url"), null)
+  assert.equal(sanitizeHttpUrl(""), null)
+
+  // Explicit env vars
+  assert.deepEqual(
+    resolveToolBaseUrls({
+      env: {
+        SPEC_AUDIT_PUBLIC_URL: "https://audit-custom.example.test/",
+        SPEC_DESIGN_PUBLIC_URL: "https://design-custom.example.test/",
+        SPEC_AUTH_PUBLIC_URL: "https://auth-custom.example.test/",
+      },
+      authConfig: { publicUrl: "https://spec.example.test" },
+    }),
+    {
+      audit: "https://audit-custom.example.test",
+      design: "https://design-custom.example.test",
+      auth: "https://auth-custom.example.test",
+    }
+  )
+
+  // Sibling subdomain derivation from SPEC_PUBLIC_URL without leaking loopback authUrl
+  assert.deepEqual(
+    resolveToolBaseUrls({
+      env: {},
+      authConfig: {
+        publicUrl: "https://spec.example.test",
+        authUrl: "http://127.0.0.1:4140",
+        authPublicUrl: "http://127.0.0.1:4140",
+      },
+    }),
+    {
+      audit: "https://audit.example.test",
+      design: "https://design.example.test",
+      auth: "https://auth.example.test",
+    }
+  )
+
+  // Explicit null / empty string in toolUrls locks key and disables derivation
+  assert.deepEqual(
+    resolveToolBaseUrls({
+      env: { SPEC_AUDIT_PUBLIC_URL: "https://audit.example.test" },
+      authConfig: { publicUrl: "https://spec.example.test" },
+      toolUrls: { audit: null, design: "" },
+    }),
+    {
+      audit: null,
+      design: null,
+      auth: "https://auth.example.test",
+    }
+  )
+
+  // Unsafe URLs are ignored
+  assert.deepEqual(
+    resolveToolBaseUrls({
+      env: {
+        SPEC_AUDIT_PUBLIC_URL: "javascript:alert(1)",
+        SPEC_DESIGN_PUBLIC_URL: "data:text/plain,nope",
+        SPEC_AUTH_PUBLIC_URL: "ftp://auth.example.test",
+      },
+      authConfig: { trustProxy: false },
+    }),
+    { audit: null, design: null, auth: null }
+  )
+
+  // Explicit distinct loopback authPublicUrl allowed when no non-loopback publicUrl is present
+  assert.equal(
+    resolveToolBaseUrls({
+      env: {},
+      authConfig: {
+        authUrl: "http://127.0.0.1:4140",
+        authPublicUrl: "http://127.0.0.1:4149",
+      },
+    }).auth,
+    "http://127.0.0.1:4149"
+  )
+
+  // Tier 1 (per-project override) and Tier 2 (console base URL)
+  const consoleBases = {
+    audit: "https://audit.example.test",
+    design: "https://design.example.test",
+    auth: "https://auth.example.test",
+  }
+  const appLinks = resolveProjectToolLinks(
+    {
+      slug: "my-app",
+      name: "My App",
+      tools: ["spec", "audit", "design", "auth", "palette"],
+      toolUrls: { design: "https://custom-design.example.test/my-app?tab=tokens" },
+    },
+    { toolBaseUrls: consoleBases, knownSlugs: ["spec", "audit", "design", "auth"] }
+  )
+  assert.equal(appLinks.spec, undefined)
+  assert.equal(appLinks.palette, undefined)
+  assert.equal(appLinks.design.href, "https://custom-design.example.test/my-app?tab=tokens")
+  assert.equal(appLinks.design.source, "project")
+  assert.equal(appLinks.design.external, true)
+  assert.match(appLinks.design.ariaLabel, /design/i)
+  assert.equal(appLinks.audit.href, "https://audit.example.test/my-app/")
+  assert.equal(appLinks.audit.source, "console")
+  assert.match(appLinks.audit.ariaLabel, /audit/i)
+  assert.equal(appLinks.auth.href, "https://auth.example.test/apps")
+  assert.equal(appLinks.auth.source, "console")
+  assert.match(appLinks.auth.ariaLabel, /auth/i)
+
+  // Self slugs link to tool console root
+  assert.equal(
+    resolveProjectToolLinks({ slug: "audit", name: "audit", tools: ["audit"] }, { toolBaseUrls: consoleBases }).audit.href,
+    "https://audit.example.test/"
+  )
+  assert.equal(
+    resolveProjectToolLinks({ slug: "auth", name: "auth", tools: ["auth"] }, { toolBaseUrls: consoleBases }).auth.href,
+    "https://auth.example.test/"
+  )
+  assert.equal(
+    resolveProjectToolLinks({ slug: "design", name: "design", tools: ["design"] }, { toolBaseUrls: consoleBases }).design.href,
+    "https://design.example.test/"
+  )
+
+  // Tier 3 (local KB fallback) and Tier 4 (repo fallback)
+  const fallbackLinks = resolveProjectToolLinks(
+    {
+      slug: "demo",
+      name: "Demo",
+      tools: ["spec", "audit", "design", "auth"],
+      toolUrls: { audit: "javascript:alert(1)" },
+    },
+    { toolBaseUrls: {}, knownSlugs: ["spec", "audit"] }
+  )
+  assert.deepEqual(fallbackLinks.audit, {
+    href: "/audit/",
+    external: false,
+    source: "kb",
+    ariaLabel: "Open audit knowledgebase",
+  })
+  assert.equal(fallbackLinks.design.href, "https://github.com/polytroper/design")
+  assert.equal(fallbackLinks.design.source, "repo")
+  assert.equal(fallbackLinks.design.external, true)
+  assert.match(fallbackLinks.design.ariaLabel, /design/i)
+  assert.equal(fallbackLinks.auth.href, "https://github.com/polytroper/auth")
+  assert.equal(fallbackLinks.auth.source, "repo")
+  assert.equal(fallbackLinks.auth.external, true)
+  assert.match(fallbackLinks.auth.ariaLabel, /auth/i)
 })

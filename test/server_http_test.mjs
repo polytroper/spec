@@ -746,6 +746,96 @@ test("OIDC PKCE S256 login, /auth/ project KB coexistence, RBAC, replay protecti
   }
 })
 
+test("fleet console wires audit, design, and auth chips as labeled clickable bridge links with safe overrides and fallbacks", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "spec-tool-bridges-"))
+  const auditDir = path.join(tmp, "audit")
+  const hcDir = path.join(tmp, "hc-app")
+  const customDir = path.join(tmp, "custom-app")
+  for (const d of [auditDir, hcDir, customDir]) {
+    fs.mkdirSync(path.join(d, "docs"), { recursive: true })
+    fs.writeFileSync(path.join(d, "docs/README.md"), "# Doc\n")
+  }
+
+  try {
+    // 1. Derived sibling console URLs + per-project override (rejecting unsafe javascript: URL) + Hack Club project
+    await withEphemeralServer(
+      () =>
+        createSpecServer({
+          projects: [
+            { slug: "spec", name: "spec", repoRoot: SPEC_ROOT, isSelf: true, tools: ["spec", "audit", "design", "auth"] },
+            {
+              slug: "custom-app",
+              name: "Custom App",
+              repoRoot: customDir,
+              ownership: "personal",
+              tools: ["spec", "audit", "design", "auth", "palette"],
+              toolUrls: {
+                audit: "javascript:alert(1)",
+                design: "https://tokens.example.test/custom-app",
+              },
+            },
+            {
+              slug: "hc-app",
+              name: "HC App",
+              repoRoot: hcDir,
+              ownership: "hackclub",
+              tools: ["spec"],
+            },
+          ],
+          authConfig: { publicUrl: "https://spec.example.test", trustProxy: false },
+          toolUrls: { audit: "https://audit.example.test", design: "https://design.example.test", auth: "https://auth.example.test" },
+        }),
+      async baseUrl => {
+        const api = await (await fetch(`${baseUrl}/api/projects`)).json()
+        const specProj = api.projects.find(p => p.slug === "spec")
+        assert.equal(specProj.toolLinks.audit.href, "https://audit.example.test/spec/")
+        assert.equal(specProj.toolLinks.design.href, "https://design.example.test/")
+        assert.equal(specProj.toolLinks.auth.href, "https://auth.example.test/apps")
+
+        const customProj = api.projects.find(p => p.slug === "custom-app")
+        assert.equal(customProj.toolLinks.audit.href, "https://audit.example.test/custom-app/")
+        assert.equal(customProj.toolLinks.design.href, "https://tokens.example.test/custom-app")
+        assert.equal(customProj.toolLinks.design.source, "project")
+        assert.equal(customProj.toolLinks.palette, undefined)
+
+        const hcProj = api.projects.find(p => p.slug === "hc-app")
+        assert.deepEqual(hcProj.toolLinks, {})
+
+        const html = await (await fetch(`${baseUrl}/`)).text()
+        assert.match(html, /<a class="pill tool-link" data-tool-bridge="audit" href="https:\/\/audit\.example\.test\/spec\/" target="_blank" rel="noopener noreferrer" aria-label="Open audit dashboard for spec \(opens in new tab\)">audit <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
+        assert.match(html, /<a class="pill tool-link" data-tool-bridge="design" href="https:\/\/design\.example\.test\/" target="_blank" rel="noopener noreferrer" aria-label="Open design system console for spec \(opens in new tab\)">design <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
+        assert.match(html, /<a class="pill tool-link" data-tool-bridge="auth" href="https:\/\/auth\.example\.test\/apps" target="_blank" rel="noopener noreferrer" aria-label="Open auth apps console for spec \(opens in new tab\)">auth <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
+        assert.match(html, /href="https:\/\/tokens\.example\.test\/custom-app"/)
+        assert.doesNotMatch(html, /javascript:alert/)
+        assert.match(html, /<span class="pill">spec<\/span>/)
+        assert.match(html, /<span class="pill pill--info">personal<\/span>/)
+        assert.match(html, /<span class="pill">palette<\/span>/)
+      }
+    )
+
+    // 2. No console URLs -> local KB fallback for registered sibling, repo fallback for unregistered tools
+    await withEphemeralServer(
+      () =>
+        createSpecServer({
+          projects: [
+            { slug: "spec", name: "spec", repoRoot: SPEC_ROOT, isSelf: true, tools: ["spec", "audit", "design", "auth"] },
+            { slug: "audit", name: "audit", repoRoot: auditDir, ownership: "personal", tools: ["spec"] },
+          ],
+          authConfig: { trustProxy: false },
+          toolUrls: { audit: null, design: null, auth: null },
+        }),
+      async baseUrl => {
+        const html = await (await fetch(`${baseUrl}/`)).text()
+        assert.match(html, /<a class="pill tool-link" data-tool-bridge="audit" href="\/audit\/" aria-label="Open audit knowledgebase">audit<\/a>/)
+        assert.match(html, /<a class="pill tool-link" data-tool-bridge="design" href="https:\/\/github\.com\/polytroper\/design" target="_blank" rel="noopener noreferrer" aria-label="Open design tool repository for spec \(opens in new tab\)">design <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
+        assert.match(html, /<a class="pill tool-link" data-tool-bridge="auth" href="https:\/\/github\.com\/polytroper\/auth" target="_blank" rel="noopener noreferrer" aria-label="Open auth tool repository for spec \(opens in new tab\)">auth <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
+      }
+    )
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
 test("topbar collapses on multi-link routes, stays uncollapsed on single-link routes, and unsticks on narrow/short viewports", async () => {
   await withEphemeralServer(
     () =>
