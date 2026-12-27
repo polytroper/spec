@@ -1,4 +1,4 @@
-<!-- sources: src/server/render.mjs, src/server/styles.mjs, src/server/client.mjs, src/server/server.mjs, src/theme/palette.mjs -->
+<!-- sources: src/server/render.mjs, src/server/styles.mjs, src/server/client.mjs, src/server/server.mjs, src/theme/palette.mjs, src/core/tools.mjs -->
 
 # Fleet Console
 
@@ -11,9 +11,9 @@ Serve as the fast, scannable launchpad across every registered repository's know
 
 ## Expected User Interactions
 
-- Scan project cards showing name, concise description, ownership pill (`personal` / `hackclub`), enabled tool pills, doc count or open-comment warning badge, and optional live dev-preview links (`SPEC_DEV_ROUTES_FILE`).
+- Scan project cards showing name, concise description, ownership pill (`personal` / `hackclub`), enabled tool pills (with `audit`, `design`, and `auth` wired as labeled, clickable bridge links while `spec`, ownership, and legacy `palette` remain static status pills), doc count or open-comment warning badge, and optional live dev-preview links (`SPEC_DEV_ROUTES_FILE`).
 - Filter cards live via `#fleet-filter` (matches project name, description, ownership, or tool tags).
-- Click a card title or **Open KB** to open `/<slug>/`, or use `index.json` / `llms.txt` directly.
+- Click a card title or **Open KB** to open `/<slug>/`, click an `audit`, `design`, or `auth` bridge chip to jump to that tool's dashboard/console/fallback destination (with descriptive `aria-label` names), or use `index.json` / `llms.txt` directly.
 - Open `/base`, `/spec/`, or `/setup` from the sticky topbar or hero actions; when signed in via OIDC, use **Sign out** (`POST /__auth/logout`) in the topbar.
 - Keyboard-first: skip link, single `<h1>`, high-contrast `:focus-visible` outlines, zero horizontal overflow down to `320px`.
 - Scope boundary: no project editing, deletion, or onboarding forms inline (those live on `/setup`).
@@ -24,6 +24,11 @@ Serve as the fast, scannable launchpad across every registered repository's know
 - **2026-12-26:** Surface optional `devPreviews` pills from `SPEC_DEV_ROUTES_FILE` (`http:`/`https:` only) so branch previews stay one click away without hardcoding hostnames in `spec` ([ADR-0006](../decisions/0006-dev-server-contract-and-live-preview-links.md)).
 - **2026-12-26:** Trim verbose hero copy to `"Project specs, ADRs, and review notes."` and add a **Base spec** link beside **Setup** ([ADR-0009](../decisions/0009-editable-standard-base-spec.md)).
 - **2026-12-26:** Display `auth: OIDC` pill and a topbar **Sign out** button when authenticated through native OIDC PKCE `S256` ([ADR-0011](../decisions/0011-native-oidc-auth-and-cf-access-bypass.md)).
+- **2026-12-27:** Wire `audit`, `design`, and `auth` tool chips on project cards as labeled, clickable `.tool-link` bridge anchors while keeping `spec`, ownership, and legacy `palette` as static `<span>` pills (no redundant Tab stops). Resolve destinations in 4 tiers: (1) per-project `toolUrls` override, (2) configured or derived console URLs (`SPEC_AUDIT_PUBLIC_URL`, `SPEC_DESIGN_PUBLIC_URL`, `SPEC_AUTH_PUBLIC_URL`, or sibling subdomain derivation from `SPEC_PUBLIC_URL` without leaking loopback `SPEC_AUTH_URL`), (3) local registered KB fallback (`/<tool>/`), and (4) canonical tool repository fallback. Keep every `aria-label` containing the visible tool name (WCAG 2.1 SC 2.5.3 Label in Name) and enforce `44px` minimum height on narrow mobile (`<= 640px`) and coarse-pointer touch devices.
+- **2026-12-27:** Collapse multi-link topbar nav behind a `Menu` toggle below `640px` and unstick `.topbar` (`position: static`) on narrow (`<= 640px`) and short mobile-landscape (`<= 900px` wide and `<= 480px` tall) viewports.
+- **2026-12-27:** Raise root console interactive target heights to `>= 40px` on desktop (topbar brand/links, hero actions, card titles, `btn--sm` card links, `a.pill` dev-preview links, empty-state links, footer links, and skip link) while keeping `.topbar` single-row at `57px` and preserving `>= 44px` on `<= 640px` mobile. Tighten `.card__meta` chip spacing/padding (`gap: 5px`, `padding: 2px 7px`, `font-size: 11.5px`) and raise `.card-grid` minimum track width to `320px` so 5-chip project cards (`personal`, `spec`, `audit`, `design`, `auth`) stay cleanly on one row.
+- **2026-12-27:** Keep the first-Tab-stop `Skip to main content` link viewport-fixed (`position: fixed`, visually hidden via `clip-path` until focus) and target `<main id="main" tabindex="-1">` with `scroll-margin-top` to clear the sticky topbar cleanly.
+- **2026-12-27:** Enforce a high-contrast dual-layer `:focus-visible` ring (`3px solid var(--focus-ring)`, `2px` offset, `2px var(--bg)` separation halo) across all root console links, buttons, and inputs — preserving primary CTA fill contrast on focus — and add `tabindex="-1"` to `<main id="main">` so skip-link activation retains visible keyboard focus without horizontal overflow.
 
 ## Screenshots
 

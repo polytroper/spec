@@ -46,6 +46,7 @@ Host-specific configuration lives outside this public repository:
 - `~/.config/audit/apps.json` (or `SPEC_AUDIT_REGISTRY_FILE`) — updated automatically when `audit` is selected during onboarding.
 - `SPEC_SCAN_DIRS` — colon/comma-separated parent directories allowed for `/setup` discovery and onboarding.
 - `SPEC_DEV_ROUTES_FILE` (or `--dev-routes=PATH`) — optional JSON file (`{ "routes": [{ "slug", "branch", "host", "url", "port", "source" }] }`) read fail-open to render active dev-preview links on `/`, `/api/projects`, and `/<slug>/`. Only `http:`/`https:` URLs are rendered.
+- `SPEC_PUBLIC_URL`, `SPEC_AUDIT_PUBLIC_URL`, `SPEC_DESIGN_PUBLIC_URL`, `SPEC_AUTH_PUBLIC_URL` — optional URLs for Fleet Console `audit`, `design`, and `auth` tool bridge chips (missing tool console URLs automatically derive sibling subdomains from `SPEC_PUBLIC_URL` when hosted under `spec.<domain>`, then fall back to registered `/<tool>/` KBs or canonical tool repositories; per-project `toolUrls` overrides in `spec.config.json` or `projects.json` take precedence). Only `http:`/`https:` URLs are accepted.
 - `SPEC_CF_ACCESS_TEAM_DOMAIN`, `SPEC_CF_ACCESS_AUD`, `SPEC_CF_ACCESS_EMAILS`, `SPEC_TRUST_CLOUDFLARE` — optional fail-closed Cloudflare Access JWT verification.
 - `SPEC_AUTH` — optional HTTP Basic Auth (`user:pass`).
 

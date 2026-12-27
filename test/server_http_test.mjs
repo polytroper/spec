@@ -71,8 +71,25 @@ test("central server serves fleet, /spec/, redirects legacy /~/spec/ -> /spec/, 
         assert.equal(r.status, 200, `/spec/ returned ${r.status}`)
         const centralSpecHtml = await r.text()
         assert.match(centralSpecHtml, /Welcome to/)
-        assert.ok(centralSpecHtml.includes('<a class="brand" href="/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec / spec</span></a>'))
-        assert.ok(centralSpecHtml.includes('<a class="kb__nav-brand" href="/spec/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+        assert.match(centralSpecHtml, /<title>spec — Knowledgebase<\/title>/)
+        assert.doesNotMatch(centralSpecHtml, /spec spec/)
+        assert.doesNotMatch(centralSpecHtml, /spec \/ spec/)
+        assert.doesNotMatch(centralSpecHtml, /kb__nav-brand/)
+        assert.ok(centralSpecHtml.includes('<a class="brand" href="/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+        assert.equal((centralSpecHtml.match(/>llms\.txt</g) || []).length, 1)
+        assert.ok(centralSpecHtml.includes(">Maintaining<"))
+        assert.ok(centralSpecHtml.includes(">Auth status<"))
+        assert.ok(centralSpecHtml.includes(">Base spec<"))
+        assert.ok(centralSpecHtml.includes(">UI/UX principles<"))
+        assert.ok(centralSpecHtml.includes(">KB reader<"))
+        assert.ok(centralSpecHtml.includes(">Overview<"))
+        assert.doesNotMatch(centralSpecHtml, />MAINTAINING</)
+        assert.doesNotMatch(centralSpecHtml, />base spec</)
+        assert.doesNotMatch(centralSpecHtml, />auth status</)
+
+        const epRes = await fetch(`${baseUrl}/spec/engineering-principles`)
+        assert.equal(epRes.status, 200)
+        assert.match(await epRes.text(), /<title>Engineering Principles · spec<\/title>/)
 
         const idx = await (await fetch(`${baseUrl}/spec/index.json`)).json()
         assert.ok(idx.totalDocs >= 8)
@@ -144,7 +161,12 @@ test("central server serves fleet, /spec/, redirects legacy /~/spec/ -> /spec/, 
         assert.equal(obRes.status, 200)
         const obJson = await obRes.json()
         assert.equal(obJson.ok, true)
-        assert.equal((await fetch(`${baseUrl}/sample-repo/`)).status, 200)
+        const sampleKbRes = await fetch(`${baseUrl}/sample-repo/`)
+        assert.equal(sampleKbRes.status, 200)
+        const sampleKbHtml = await sampleKbRes.text()
+        assert.ok(sampleKbHtml.includes('<a class="brand brand--sub" href="/sample-repo/">Sample Repo</a>'))
+        assert.doesNotMatch(sampleKbHtml, /kb__nav-brand/)
+        assert.match(sampleKbHtml, /<title>Sample Repo — Knowledgebase · spec<\/title>/)
 
         // Security probes
         for (const p of ["/%2e%2e/etc/passwd", "/.env", "/.git/config"]) {
@@ -186,7 +208,13 @@ test("dev server and Node middleware dual-serve /spec/", async () => {
       const rootRedir = await fetch(`${baseUrl}/`, { redirect: "manual" })
       assert.equal(rootRedir.status, 302)
       assert.equal(rootRedir.headers.get("location"), "/spec/")
-      assert.equal((await fetch(`${baseUrl}/spec/`)).status, 200)
+      const devSpecRes = await fetch(`${baseUrl}/spec/`)
+      assert.equal(devSpecRes.status, 200)
+      const devSpecHtml = await devSpecRes.text()
+      assert.match(devSpecHtml, /<title>spec — Knowledgebase<\/title>/)
+      assert.equal((devSpecHtml.match(/>llms\.txt</g) || []).length, 1)
+      assert.equal((devSpecHtml.match(/>index\.json</g) || []).length, 1)
+      assert.ok(devSpecHtml.includes(">Base spec<"))
       assert.equal((await fetch(`${baseUrl}/spec/llms.txt`)).status, 200)
     }
   )
@@ -207,9 +235,12 @@ test("dev server and Node middleware dual-serve /spec/", async () => {
       const embeddedHtml = await embeddedRes.text()
       assert.ok(embeddedHtml.includes('<a class="brand" href="/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
       assert.ok(embeddedHtml.includes('<span class="brand__sep" aria-hidden="true">·</span>'))
-      assert.ok(embeddedHtml.includes('<a class="brand brand--sub" href="/spec/">spec</a>'))
-      assert.ok(embeddedHtml.includes('<a class="kb__nav-brand" href="/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+      assert.ok(embeddedHtml.includes('<a class="brand brand--sub" href="/spec/">KB</a>'))
+      assert.doesNotMatch(embeddedHtml, /kb__nav-brand/)
       assert.ok(!embeddedHtml.includes('<a class="brand" href="/spec/">'))
+      assert.equal((embeddedHtml.match(/>llms\.txt</g) || []).length, 1)
+      assert.equal((embeddedHtml.match(/>index\.json</g) || []).length, 1)
+      assert.ok(embeddedHtml.includes(">Base spec<"))
       assert.equal((await fetch(`${baseUrl}/spec/index.json`)).status, 200)
     }
   )
@@ -220,8 +251,8 @@ test("dev server and Node middleware dual-serve /spec/", async () => {
     async baseUrl => {
       const html = await (await fetch(`${baseUrl}/spec/`)).text()
       assert.ok(html.includes('<a class="brand" href="/app"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
-      assert.ok(html.includes('<a class="brand brand--sub" href="/spec/">spec</a>'))
-      assert.ok(html.includes('<a class="kb__nav-brand" href="/app"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+      assert.ok(html.includes('<a class="brand brand--sub" href="/spec/">KB</a>'))
+      assert.doesNotMatch(html, /kb__nav-brand/)
     }
   )
 
@@ -231,8 +262,9 @@ test("dev server and Node middleware dual-serve /spec/", async () => {
       () => http.createServer((req, res) => fallbackMw(req, res, () => { res.writeHead(404); res.end() })),
       async baseUrl => {
         const html = await (await fetch(`${baseUrl}/spec/`)).text()
-        assert.ok(html.includes('<a class="brand" href="/spec/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec · spec</span></a>'))
-        assert.ok(html.includes('<a class="kb__nav-brand" href="/spec/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+        assert.ok(html.includes('<a class="brand" href="/spec/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+        assert.doesNotMatch(html, /spec · spec/)
+        assert.doesNotMatch(html, /kb__nav-brand/)
         assert.doesNotMatch(html, /javascript:alert/)
       }
     )
@@ -712,4 +744,84 @@ test("OIDC PKCE S256 login, /auth/ project KB coexistence, RBAC, replay protecti
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }
+})
+
+test("topbar collapses on multi-link routes, stays uncollapsed on single-link routes, and unsticks on narrow/short viewports", async () => {
+  await withEphemeralServer(
+    () =>
+      createSpecServer({
+        projects: [{ slug: "spec", name: "spec", repoRoot: SPEC_ROOT, isSelf: true }],
+        authConfig: { trustProxy: false },
+      }),
+    async baseUrl => {
+      for (const route of ["/", "/spec/", "/setup", "/base"]) {
+        const html = await (await fetch(`${baseUrl}${route}`)).text()
+        assert.match(html, /<header class="topbar">/, `${route} missing <header class="topbar">`)
+        assert.match(html, /class="topbar__inner topbar__inner--collapsible" data-topbar/, `${route} missing collapsible topbar`)
+        assert.match(html, /aria-expanded="false" aria-controls="topbar-nav" data-nav-toggle/, `${route} missing toggle attrs`)
+        assert.match(html, /<button type="button" class="topbar__toggle"/, `${route} toggle must use .topbar__toggle`)
+        assert.doesNotMatch(html, /<button[^>]*class="[^"]*\bnav-link\b[^"]*"[^>]*data-nav-toggle/, `${route} toggle must not use .nav-link`)
+        assert.match(html, /<noscript><style>\.topbar__inner--collapsible \.topbar__right\{display:flex!important\}\.topbar__toggle\{display:none!important\}<\/style><\/noscript>/, `${route} missing noscript fallback`)
+        assert.match(html, /querySelector\("\[data-nav-toggle\]"\)/, `${route} missing TOPBAR_CLIENT_JS`)
+        assert.match(html, /@media \(max-width: 640px\), \(max-width: 900px\) and \(max-height: 480px\) \{\s*\.topbar \{ position: static; \}/, `${route} missing static topbar media query`)
+        assert.match(html, /\.topbar__inner--collapsible\.is-open \.topbar__right/, `${route} missing open drawer CSS`)
+      }
+
+      for (const route of ["/__auth/status", "/does-not-exist"]) {
+        const html = await (await fetch(`${baseUrl}${route}`)).text()
+        const bodyHtml = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(html)?.[1] || ""
+        assert.doesNotMatch(bodyHtml, /topbar__inner--collapsible/, `${route} should not collapse single-link topbar`)
+        assert.doesNotMatch(bodyHtml, /data-nav-toggle/, `${route} should not render nav toggle`)
+      }
+    }
+  )
+})
+
+test("all rendered pages expose skip-to-main-content as first interactive control targeting focusable #main", async () => {
+  await withEphemeralServer(
+    () =>
+      createSpecServer({
+        projects: [{ slug: "spec", name: "spec", repoRoot: SPEC_ROOT, isSelf: true }],
+        authConfig: { trustProxy: false },
+      }),
+    async baseUrl => {
+      const routes = [
+        { path: "/", status: 200 },
+        { path: "/spec/", status: 200 },
+        { path: "/base", status: 200 },
+        { path: "/setup", status: 200 },
+        { path: "/__auth/status", status: 200 },
+        { path: "/does-not-exist-route", status: 404 },
+      ]
+      for (const route of routes) {
+        const res = await fetch(`${baseUrl}${route.path}`)
+        assert.equal(res.status, route.status, `${route.path} returned ${res.status}`)
+        const html = await res.text()
+        const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(html)
+        assert.ok(bodyMatch, `${route.path} missing <body>`)
+        const bodyHtml = bodyMatch[1]
+
+        const skipTag = '<a class="skip-link" href="#main">Skip to main content</a>'
+        const skipIdx = bodyHtml.indexOf(skipTag)
+        assert.ok(skipIdx >= 0, `${route.path} missing skip-link`)
+
+        const firstInteractive = /<(?:a|button|input|select|textarea|summary)\b[^>]*>/i.exec(bodyHtml)
+        assert.ok(firstInteractive, `${route.path} missing interactive elements`)
+        assert.equal(firstInteractive.index, skipIdx, `${route.path} skip-link is not the first interactive element`)
+
+        const headerIdx = bodyHtml.indexOf('<header class="topbar')
+        const headerEndIdx = bodyHtml.indexOf("</header>")
+        assert.ok(headerIdx > skipIdx, `${route.path} skip-link must precede header`)
+
+        const mainIdx = bodyHtml.indexOf('<main id="main" tabindex="-1"')
+        assert.ok(mainIdx > headerEndIdx, `${route.path} missing focusable <main id="main" tabindex="-1"> after </header>`)
+
+        assert.doesNotMatch(html, /\btabindex="[1-9]/i, `${route.path} contains positive tabindex`)
+
+        assert.match(html, /\.skip-link:focus-visible/, `${route.path} missing .skip-link:focus-visible style`)
+        assert.match(html, /position:\s*fixed/, `${route.path} missing viewport-fixed skip-link style`)
+        assert.match(html, /scroll-margin-top:/, `${route.path} missing scroll-margin-top for #main`)
+      }
+    }
+  )
 })

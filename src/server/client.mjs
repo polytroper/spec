@@ -199,7 +199,7 @@ export const KB_CLIENT_JS = `(() => {
       '<div class="kb__composer-row">' +
       '<span class="kb__composer-ctx">' + (heading ? "§ " + esc(heading) : "Whole page") + "</span>" +
       '<span><button type="button" class="btn btn--sm btn--ghost" data-cancel>Cancel</button> ' +
-      '<button type="submit" class="btn btn--sm btn--primary">Comment</button></span>' +
+      '<button type="submit" class="btn btn--sm btn--primary btn-primary">Comment</button></span>' +
       "</div>";
     if (quote) {
       box.querySelector(".kb__composer-quote").textContent = quote.length > 220 ? quote.slice(0, 220) + "…" : quote;
@@ -307,16 +307,57 @@ export const KB_CLIENT_JS = `(() => {
       const items = root.querySelectorAll(".kb__nav-item");
       items.forEach(item => {
         const text = (item.textContent || "").toLowerCase();
-        const match = !q || text.includes(q);
+        const href = (item.querySelector("a")?.getAttribute("href") || "").toLowerCase();
+        const match = !q || text.includes(q) || href.includes(q);
         item.hidden = !match;
       });
-      if (q) {
-        root.querySelectorAll("details.kb__dir, details.kb__dgroup").forEach(d => {
-          const hasMatch = d.querySelector(".kb__nav-item:not([hidden])");
+      root.querySelectorAll("details.kb__dir, details.kb__dgroup").forEach(d => {
+        if (q) {
+          const hasMatch = Boolean(d.querySelector(".kb__nav-item:not([hidden])"));
+          d.hidden = !hasMatch;
           if (hasMatch) d.open = true;
-        });
+        } else {
+          d.hidden = false;
+          d.open = d.hasAttribute("data-default-open");
+        }
+      });
+    });
+  }
+
+  const navAside = root.querySelector("[data-kb-nav]");
+  const navToggle = root.querySelector("[data-kb-nav-toggle]");
+  const navPanel = root.querySelector("[data-kb-nav-panel]");
+
+  function setNavOpen(open) {
+    if (!navAside || !navToggle) return;
+    navAside.classList.toggle("is-open", open);
+    navToggle.setAttribute("aria-expanded", String(open));
+  }
+
+  if (navAside && navToggle) {
+    navToggle.addEventListener("click", () => {
+      setNavOpen(!navAside.classList.contains("is-open"));
+    });
+    navAside.addEventListener("keydown", e => {
+      if (e.key === "Escape" && navAside.classList.contains("is-open")) {
+        setNavOpen(false);
+        navToggle.focus();
       }
     });
+    if (navPanel) {
+      navPanel.addEventListener("click", e => {
+        if (e.target && e.target.closest && e.target.closest("a[href]")) {
+          setNavOpen(false);
+        }
+      });
+    }
+    if (typeof matchMedia === "function") {
+      const mq = matchMedia("(max-width: 1080px)");
+      const onMqChange = e => {
+        if (!e.matches) setNavOpen(false);
+      };
+      if (mq.addEventListener) mq.addEventListener("change", onMqChange);
+    }
   }
 
   loadComments();
@@ -483,7 +524,7 @@ export const SETUP_CLIENT_JS = `(() => {
       resultEl.innerHTML =
         '<div class="result-box ' + ((data.warnings || []).length ? "result-box--warn" : "") + '">' +
         '<strong>Onboarded ' + esc(data.project.name) + '</strong> ' +
-        '<a class="btn btn--sm btn--primary" href="/' + encodeURIComponent(data.project.slug) + '/">Open KB</a>' +
+        '<a class="btn btn--sm btn--primary btn-primary" href="/' + encodeURIComponent(data.project.slug) + '/">Open KB</a>' +
         '<p class="field__hint">Created: ' + esc((data.created || []).length) + " · Updated: " + esc((data.updated || []).length) + " · Preserved: " + esc((data.preserved || []).length) + "</p>" +
         warnHtml +
         '<h3>AI Synthesis Prompt</h3>' +
@@ -628,7 +669,7 @@ export const BASE_SPEC_CLIENT_JS = `(() => {
   });
 
   resetBtn.addEventListener("click", async () => {
-    if (!confirm("Reset Standard Base Spec to the shipped default?")) return;
+    if (!confirm("Reset Base spec to the shipped default?")) return;
     resetBtn.disabled = true;
     setFeedback("Resetting...");
     try {
@@ -650,5 +691,43 @@ export const BASE_SPEC_CLIENT_JS = `(() => {
       resetBtn.disabled = false;
     }
   });
+})();
+`
+
+export const TOPBAR_CLIENT_JS = `(() => {
+  const topbar = document.querySelector("[data-topbar]");
+  if (!topbar) return;
+  const toggle = topbar.querySelector("[data-nav-toggle]");
+  const nav = document.getElementById("topbar-nav");
+  if (!toggle || !nav) return;
+
+  function setOpen(open) {
+    topbar.classList.toggle("is-open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+  }
+
+  toggle.addEventListener("click", () => {
+    setOpen(!topbar.classList.contains("is-open"));
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && topbar.classList.contains("is-open")) {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+
+  document.addEventListener("click", e => {
+    if (topbar.classList.contains("is-open") && !topbar.contains(e.target)) {
+      setOpen(false);
+    }
+  });
+
+  const mq = window.matchMedia ? window.matchMedia("(min-width: 641px)") : null;
+  if (mq && mq.addEventListener) {
+    mq.addEventListener("change", e => {
+      if (e.matches) setOpen(false);
+    });
+  }
 })();
 `

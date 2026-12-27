@@ -136,7 +136,7 @@ export default {
         {
           id: "mobile-reviewer",
           viewport: "mobile",
-          description: "Checks /, /spec/, and /setup on 375x812 touch viewport without horizontal overflow.",
+          description: "Checks /, /spec/, and /setup on 375x812 touch viewport without horizontal overflow, plus /spec/ collapsible docs drawer.",
           async journey({ page, origin, steps, assert }) {
             for (const route of ["/", "/spec/", "/setup"]) {
               await page.goto(`${origin}${route}`, { waitUntil: "networkidle" })
@@ -144,6 +144,24 @@ export default {
               assert(!overflow, `Horizontal overflow on ${route} mobile`)
               steps.push(`checked ${route} mobile`)
             }
+            await page.goto(`${origin}/spec/`, { waitUntil: "networkidle" })
+            const toggle = page.locator("[data-kb-nav-toggle]")
+            const panel = page.locator("[data-kb-nav-panel]")
+            assert(await toggle.isVisible(), "Expected [data-kb-nav-toggle] visible on mobile /spec/")
+            assert((await toggle.getAttribute("aria-expanded")) === "false", "Expected docs drawer collapsed initially")
+            assert(!(await panel.isVisible()), "Expected [data-kb-nav-panel] hidden initially")
+            const h1Top = await page.locator("h1").first().evaluate(el => el.getBoundingClientRect().top)
+            assert(h1Top < 640, `Expected /spec/ h1 above fold (top < 640px), got ${Math.round(h1Top)}px`)
+            await toggle.click()
+            assert((await toggle.getAttribute("aria-expanded")) === "true", "Expected docs drawer expanded after click")
+            assert(await panel.isVisible(), "Expected [data-kb-nav-panel] visible after click")
+            assert(await page.locator("#kb-nav-filter").isVisible(), "Expected #kb-nav-filter visible when drawer open")
+            const openOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+            assert(!openOverflow, "Horizontal overflow on /spec/ mobile with docs drawer open")
+            await page.keyboard.press("Escape")
+            assert((await toggle.getAttribute("aria-expanded")) === "false", "Expected docs drawer collapsed after Escape")
+            assert(!(await panel.isVisible()), "Expected [data-kb-nav-panel] hidden after Escape")
+            steps.push("verified /spec/ mobile docs drawer open/close")
           },
         },
       ],

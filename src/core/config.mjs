@@ -9,6 +9,7 @@ import {
   safeReadJson,
 } from "./env.mjs"
 import { detectOwnership } from "./git.mjs"
+import { BRIDGE_TOOL_IDS, sanitizeHttpUrl } from "./tools.mjs"
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/
 export const RESERVED_SLUGS = new Set([
@@ -83,6 +84,13 @@ export function normalizeProject(entry, { defaultRoot = SPEC_ROOT } = {}) {
         }
       : null
 
+  const toolUrls =
+    merged.toolUrls && typeof merged.toolUrls === "object"
+      ? Object.fromEntries(
+          BRIDGE_TOOL_IDS.map(id => [id, sanitizeHttpUrl(merged.toolUrls[id])]).filter(([, href]) => Boolean(href))
+        )
+      : null
+
   return {
     slug,
     name: String(merged.name || slug),
@@ -100,6 +108,7 @@ export function normalizeProject(entry, { defaultRoot = SPEC_ROOT } = {}) {
       cooldownSec: Number.isFinite(cooldownSec) && cooldownSec >= 0 ? cooldownSec : DEFAULT_COOLDOWN_SEC,
     },
     ...(dev && Object.keys(dev).length ? { dev } : {}),
+    ...(toolUrls && Object.keys(toolUrls).length ? { toolUrls } : {}),
     isSelf: Boolean(merged.isSelf),
   }
 }
@@ -138,6 +147,72 @@ export function loadDevRoutesRegistry(devRoutesFile = resolveDevRoutesFile()) {
   return bySlug
 }
 
+export function loadToolkitLinks(override = null, { selfUrl = "" } = {}) {
+  const raw = override !== null && override !== undefined ? override : (process.env.SPEC_TOOLKIT_LINKS || "")
+  let entries = []
+  if (Array.isArray(raw)) {
+    entries = raw
+  } else if (typeof raw === "string") {
+    const trimmed = raw.trim()
+    if (!trimmed) return []
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed)
+        if (Array.isArray(parsed)) entries = parsed
+      } catch {
+        return []
+      }
+    } else {
+      entries = trimmed
+        .split(",")
+        .map(part => part.trim())
+        .filter(Boolean)
+        .map(part => {
+          const eq = part.indexOf("=")
+          if (eq <= 0) return null
+          return { label: part.slice(0, eq).trim(), url: part.slice(eq + 1).trim() }
+        })
+        .filter(Boolean)
+    }
+  } else {
+    return []
+  }
+
+  let selfParsed = null
+  if (selfUrl) {
+    try {
+      selfParsed = new URL(String(selfUrl))
+    } catch {
+      selfParsed = null
+    }
+  }
+  const normPath = p => String(p || "/").replace(/\/+$/, "") || "/"
+
+  const out = []
+  const seen = new Set()
+  for (const item of entries) {
+    if (!item || typeof item !== "object") continue
+    const label = String(item.label || "").trim().slice(0, 32)
+    const rawUrl = String(item.url || "").trim()
+    if (!label || !rawUrl) continue
+    let parsed
+    try {
+      parsed = new URL(rawUrl)
+    } catch {
+      continue
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") continue
+    if (selfParsed && parsed.origin === selfParsed.origin && normPath(parsed.pathname) === normPath(selfParsed.pathname)) {
+      continue
+    }
+    const href = parsed.href
+    if (seen.has(href)) continue
+    seen.add(href)
+    out.push({ label, url: href })
+  }
+  return out
+}
+
 export function loadProjectsRegistry(projectsFile = resolveProjectsFile()) {
   const raw = safeReadJson(projectsFile, { projects: [] })
   const list = Array.isArray(raw?.projects) ? raw.projects : []
@@ -166,6 +241,7 @@ export function saveProjectsRegistry(projectsFile = resolveProjectsFile(), entri
     themePolicy: p.themePolicy || (p.ownership === "hackclub" ? "project-custom" : "polytroper-design"),
     tools: Array.isArray(p.tools) ? p.tools : ["spec"],
     ...(p.dev && Object.keys(p.dev).length ? { dev: p.dev } : {}),
+    ...(p.toolUrls && Object.keys(p.toolUrls).length ? { toolUrls: p.toolUrls } : {}),
     ...(p.isSelf ? { isSelf: true } : {}),
   }))
   atomicWriteJson(projectsFile, { projects: clean })

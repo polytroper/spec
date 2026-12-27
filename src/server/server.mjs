@@ -27,7 +27,7 @@ import {
   parseCookies,
 } from "../core/oidc.mjs"
 import { discoverRepos, inspectRepo, isPathAllowed, onboardRepo } from "../core/onboard.mjs"
-import { listToolsCatalog } from "../core/tools.mjs"
+import { listToolsCatalog, resolveProjectToolLinks, resolveToolBaseUrls } from "../core/tools.mjs"
 import { loadTheme } from "../theme/palette.mjs"
 import {
   createProjectSpecHandler,
@@ -82,10 +82,12 @@ export function createSpecServer({
   sessionStore = null,
   scanDirs = resolveScanDirs(),
   authConfig = loadAuthConfigFromEnv(),
+  toolUrls = null,
   selfRoot = SPEC_ROOT,
   theme = loadTheme(selfRoot),
 } = {}) {
   const startedAtMs = Date.now()
+  const toolBaseUrls = resolveToolBaseUrls({ env: process.env, authConfig, toolUrls })
   const oidcEnabled = Boolean(authConfig?.oidcClientId && authConfig?.authUrl)
   const authActive = Boolean(
     oidcEnabled ||
@@ -143,10 +145,12 @@ export function createSpecServer({
     handlerCache.clear()
   }
 
-  const projectSummary = (p, devRoutesBySlug = new Map()) => {
+  const projectSummary = (p, devRoutesBySlug = new Map(), knownSlugs = null) => {
     const tree = buildDocTree(p)
     const openComments = readComments(p, { status: "open" })
     const devPreviews = devRoutesBySlug.get(p.slug) || []
+    const slugs = knownSlugs || new Set(activeProjects.map(item => item.slug))
+    const toolLinks = resolveProjectToolLinks(p, { toolBaseUrls, knownSlugs: slugs })
     return {
       slug: p.slug,
       name: p.name,
@@ -154,6 +158,7 @@ export function createSpecServer({
       ownership: p.ownership,
       themePolicy: p.themePolicy,
       tools: p.tools,
+      toolLinks,
       totalDocs: tree.totalDocs,
       openCommentsCount: openComments.length,
       basePath: `/${p.slug}/`,

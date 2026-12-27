@@ -30,6 +30,7 @@ export const SEMANTIC_PAIRINGS = [
   { name: "Danger pill ink on bg", fg: "--bad-ink", bg: "--bad-bg", min: 4.5 },
   { name: "Info pill ink on bg", fg: "--info-ink", bg: "--info-bg", min: 4.5 },
   { name: "Neutral pill ink on bg", fg: "--neutral-ink", bg: "--neutral-bg", min: 4.5 },
+  { name: "Tool link on neutral pill bg", fg: "--link", bg: "--neutral-bg", min: 4.5 },
   { name: "Custom badge ink on bg", fg: "--custom-ink", bg: "--custom-bg", min: 4.5 },
   { name: "Highlighted prose on hl-bg", fg: "--ink", bg: "--hl-bg", min: 4.5 },
 ]

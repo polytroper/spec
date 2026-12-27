@@ -11,6 +11,8 @@ import {
   buildKbIndex,
   checkKb,
   createComment,
+  formatDocLabel,
+  formatNavLabel,
   readComments,
   renderKbDocument,
   renderLlmsTxt,
@@ -187,4 +189,20 @@ test("parseSourcesComment ignores HTML comment tokens inside code spans and fenc
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test("formatNavLabel and formatDocLabel normalize casing while preserving acronyms", () => {
+  assert.equal(formatDocLabel("MAINTAINING.md"), "Maintaining")
+  assert.equal(formatDocLabel("auth-status.md"), "Auth status")
+  assert.equal(formatDocLabel("base-spec.md"), "Base spec")
+  assert.equal(formatDocLabel("ui-ux-principles.md"), "UI/UX principles")
+  assert.equal(formatNavLabel("kb-reader"), "KB reader")
+  assert.equal(
+    formatDocLabel("0011-native-oidc-auth-and-cf-access-bypass.md"),
+    "0011 · Native OIDC auth and CF access bypass"
+  )
+  assert.equal(
+    formatDocLabel("0003-jsonl-comments-and-ai-endpoints.md"),
+    "0003 · JSONL comments and AI endpoints"
+  )
 })

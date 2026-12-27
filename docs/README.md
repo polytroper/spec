@@ -4,7 +4,7 @@ Welcome to `spec`, the wiki-style knowledgebase built for both AI coding agents 
 
 ## System Map
 
-- **Core engine** (`src/core/`) — zero-dependency GFM Markdown renderer, doc tree builder, editable Standard Base Spec (`base_spec.mjs`), JSONL comments inbox, KB integrity checker, Cloudflare Access JWT verifier, personal tools auto-sync, and repo discovery/onboarding.
+- **Core engine** (`src/core/`) — zero-dependency GFM Markdown renderer, doc tree builder, editable Base spec (`base_spec.mjs`), JSONL comments inbox, KB integrity checker, Cloudflare Access JWT verifier, personal tools auto-sync, and repo discovery/onboarding.
 - **Theme system** (`src/theme/`) — reads `vendor/design/palettes/indy/palette.css` for personal setups (legacy `vendor/palette/palette.css` supported) and falls back to the independent WCAG 2.1 AA dark theme in `src/theme/fallback.css`.
 - **HTTP server & UI** (`src/server/`) — central multi-project console (`/`, `/base`, `/<slug>/`, `/spec/`, `/setup`) plus embeddable single-project `/spec/` handler.
 - **Drop-in dev adapters** (`adapters/`) — Node/Express, Vite, Rack/Rails, Python WSGI, Caddy, and nginx.
@@ -12,11 +12,11 @@ Welcome to `spec`, the wiki-style knowledgebase built for both AI coding agents 
 
 ## Key Documents
 
-- [Standard Base Spec](base-spec.md)
-- [Engineering Principles](engineering-principles.md)
-- [UI/UX Principles](ui-ux-principles.md)
-- [Interface Guides](ui/README.md) — per-page, per-tab, and complex component specs
-- [Architecture Decision Records](decisions/README.md)
+- [Base spec](base-spec.md)
+- [Engineering principles](engineering-principles.md)
+- [UI/UX principles](ui-ux-principles.md)
+- [Interface guides](ui/README.md) — per-page, per-tab, and complex component specs
+- [Architecture decision records](decisions/README.md)
 
 ## Quickstart
 
