@@ -11,6 +11,7 @@ import { loadTheme } from "../src/theme/palette.mjs"
 export function createSpecMiddleware({
   rootDir = process.cwd(),
   basePath = "/spec",
+  appHref = "/",
   autoSync = true,
   theme = null,
 } = {}) {
@@ -24,6 +25,7 @@ export function createSpecMiddleware({
     project,
     basePath: bp,
     centralMode: false,
+    appHref,
     theme: theme || loadTheme(),
     authActive: false,
   })

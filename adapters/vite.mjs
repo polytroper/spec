@@ -7,13 +7,14 @@ import { createSpecMiddleware } from "./node.mjs"
 export function specVitePlugin({
   rootDir = process.cwd(),
   basePath = "/spec",
+  appHref = "/",
   autoSync = true,
 } = {}) {
   return {
     name: "spec-kb-dev",
     apply: "serve",
     configureServer(server) {
-      const middleware = createSpecMiddleware({ rootDir, basePath, autoSync })
+      const middleware = createSpecMiddleware({ rootDir, basePath, appHref, autoSync })
       server.middlewares.use((req, res, next) => middleware(req, res, next))
     },
   }

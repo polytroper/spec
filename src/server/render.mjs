@@ -27,7 +27,22 @@ function renderShell({ title, body, theme, script = "" }) {
 `
 }
 
-function renderTopbar({ brandHref = "/", brandLabel = "spec", centralMode = true, rightLinks = [], showSignOut = false }) {
+function normalizeAppHref(raw) {
+  if (raw === null || raw === false || raw === undefined) return null
+  const s = String(raw).trim()
+  if (!s || /[\r\n]/.test(s)) return null
+  if (s.startsWith("/")) {
+    if (s.startsWith("//")) return null
+    return s
+  }
+  try {
+    const u = new URL(s)
+    if (u.protocol === "http:" || u.protocol === "https:") return u.href
+  } catch {}
+  return null
+}
+
+function renderTopbar({ brandHref = "/", brandLabel = "spec", brandTrail = null, centralMode = true, rightLinks = [], showSignOut = false }) {
   const linksHtml = rightLinks
     .map(l => {
       const cls = l.accent ? "nav-link nav-link--accent" : "nav-link"
@@ -38,9 +53,12 @@ function renderTopbar({ brandHref = "/", brandLabel = "spec", centralMode = true
     ? `<form class="topbar-form" method="post" action="/__auth/logout"><button type="submit" class="nav-link nav-link--btn">Sign out</button></form>`
     : ""
   const navAria = centralMode ? "Primary navigation" : "Knowledgebase navigation"
+  const brandHtml = brandTrail
+    ? `<div class="brand-group"><a class="brand" href="${escapeAttr(brandHref)}"><span class="brand__mark" aria-hidden="true">◆</span><span>${escapeHtml(brandLabel)}</span></a><span class="brand__sep" aria-hidden="true">${escapeHtml(brandTrail.sep || "·")}</span><a class="brand brand--sub" href="${escapeAttr(brandTrail.href)}">${escapeHtml(brandTrail.label)}</a></div>`
+    : `<a class="brand" href="${escapeAttr(brandHref)}"><span class="brand__mark" aria-hidden="true">◆</span><span>${escapeHtml(brandLabel)}</span></a>`
   return `<header class="topbar">
   <div class="topbar__left">
-    <a class="brand" href="${escapeAttr(brandHref)}"><span class="brand__mark" aria-hidden="true">◆</span><span>${escapeHtml(brandLabel)}</span></a>
+    ${brandHtml}
   </div>
   <nav class="topbar__right" aria-label="${navAria}">${linksHtml}${signOutHtml}</nav>
 </header>`
@@ -176,9 +194,11 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = 
   })
 }
 
-export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMode = false, theme, devPreviews = [], auth = null }) {
+export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMode = false, appHref = "/", theme, devPreviews = [], auth = null }) {
   const bp = basePath.replace(/\/+$/, "")
   const homeHref = `${bp}/`
+  const resolvedAppHref = centralMode ? null : normalizeAppHref(appHref)
+  const hasDistinctAppHref = Boolean(resolvedAppHref && resolvedAppHref !== homeHref)
   const currentPath = doc?.path || ""
   const openCounts = tree?.openCounts || {}
   const pageOpenCount = openCounts[currentPath] || 0
@@ -281,15 +301,16 @@ export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMo
       ]
 
   const body = `${renderTopbar({
-    brandHref: centralMode ? "/" : homeHref,
-    brandLabel: centralMode ? `spec / ${project.slug}` : `${project.name} · spec`,
+    brandHref: centralMode ? "/" : (hasDistinctAppHref ? resolvedAppHref : homeHref),
+    brandLabel: centralMode ? `spec / ${project.slug}` : (hasDistinctAppHref ? project.name : `${project.name} · spec`),
+    brandTrail: hasDistinctAppHref ? { href: homeHref, label: "spec", sep: "·" } : null,
     centralMode,
     rightLinks,
     showSignOut: Boolean(centralMode && auth?.mode === "oidc"),
   })}
 <div class="kb-shell" data-kb-root data-doc-path="${escapeAttr(currentPath || "README.md")}" data-base-path="${escapeAttr(bp)}">
   <aside class="kb__nav">
-    <a class="kb__nav-brand" href="${escapeAttr(homeHref)}"><span class="brand__mark" aria-hidden="true">◆</span><span>${escapeHtml(project.name)}</span></a>
+    <a class="kb__nav-brand" href="${escapeAttr(hasDistinctAppHref ? resolvedAppHref : homeHref)}"><span class="brand__mark" aria-hidden="true">◆</span><span>${escapeHtml(project.name)}</span></a>
     <div class="kb__filter">
       <label class="sr-only" for="kb-nav-filter">Filter docs</label>
       <input id="kb-nav-filter" class="input" type="search" placeholder="Filter docs..." data-kb-filter>

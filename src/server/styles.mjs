@@ -82,6 +82,24 @@ a:hover { text-decoration: underline; }
 }
 .brand:hover { text-decoration: none; color: var(--focus-ring); }
 .brand__mark { color: var(--accent); }
+.brand-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.brand__sep {
+  color: var(--muted);
+  font: 700 15px var(--font-mono);
+  user-select: none;
+}
+.brand--sub {
+  color: var(--muted);
+  font-weight: 600;
+  padding: 6px 6px;
+}
+.brand--sub:hover { color: var(--focus-ring); }
 
 .nav-link {
   display: inline-flex;
@@ -505,10 +523,11 @@ a.kb__group--link.is-current { color: var(--focus-ring); }
   border-left: 3px solid var(--accent);
   color: var(--muted);
 }
-.kb-table-wrap { width: 100%; overflow-x: auto; margin: 0 0 18px; }
-.prose table { border-collapse: collapse; width: 100%; font-family: var(--font-sans); font-size: 14px; }
-.prose th, .prose td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+.kb-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 0 18px; }
+.prose table { border-collapse: collapse; width: 100%; font-family: var(--font-sans); font-size: 14px; overflow-wrap: normal; }
+.prose th, .prose td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
 .prose th { background: var(--surface-alt); color: var(--ink); }
+.prose th code, .prose td code { white-space: nowrap; overflow-wrap: normal; }
 .prose hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
 .prose img { max-width: 100%; height: auto; border-radius: 8px; }
 

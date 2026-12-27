@@ -69,7 +69,10 @@ test("central server serves fleet, /spec/, redirects legacy /~/spec/ -> /spec/, 
 
         const r = await fetch(`${baseUrl}/spec/`)
         assert.equal(r.status, 200, `/spec/ returned ${r.status}`)
-        assert.match(await r.text(), /Welcome to/)
+        const centralSpecHtml = await r.text()
+        assert.match(centralSpecHtml, /Welcome to/)
+        assert.ok(centralSpecHtml.includes('<a class="brand" href="/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec / spec</span></a>'))
+        assert.ok(centralSpecHtml.includes('<a class="kb__nav-brand" href="/spec/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
 
         const idx = await (await fetch(`${baseUrl}/spec/index.json`)).json()
         assert.ok(idx.totalDocs >= 8)
@@ -199,10 +202,41 @@ test("dev server and Node middleware dual-serve /spec/", async () => {
       }),
     async baseUrl => {
       assert.equal(await (await fetch(`${baseUrl}/app`)).text(), "host-app-ok")
-      assert.equal((await fetch(`${baseUrl}/spec/`)).status, 200)
+      const embeddedRes = await fetch(`${baseUrl}/spec/`)
+      assert.equal(embeddedRes.status, 200)
+      const embeddedHtml = await embeddedRes.text()
+      assert.ok(embeddedHtml.includes('<a class="brand" href="/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+      assert.ok(embeddedHtml.includes('<span class="brand__sep" aria-hidden="true">·</span>'))
+      assert.ok(embeddedHtml.includes('<a class="brand brand--sub" href="/spec/">spec</a>'))
+      assert.ok(embeddedHtml.includes('<a class="kb__nav-brand" href="/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+      assert.ok(!embeddedHtml.includes('<a class="brand" href="/spec/">'))
       assert.equal((await fetch(`${baseUrl}/spec/index.json`)).status, 200)
     }
   )
+
+  const customMw = createSpecMiddleware({ rootDir: SPEC_ROOT, autoSync: false, appHref: "/app" })
+  await withEphemeralServer(
+    () => http.createServer((req, res) => customMw(req, res, () => { res.writeHead(404); res.end() })),
+    async baseUrl => {
+      const html = await (await fetch(`${baseUrl}/spec/`)).text()
+      assert.ok(html.includes('<a class="brand" href="/app"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+      assert.ok(html.includes('<a class="brand brand--sub" href="/spec/">spec</a>'))
+      assert.ok(html.includes('<a class="kb__nav-brand" href="/app"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+    }
+  )
+
+  for (const appHref of [null, "javascript:alert(1)"]) {
+    const fallbackMw = createSpecMiddleware({ rootDir: SPEC_ROOT, autoSync: false, appHref })
+    await withEphemeralServer(
+      () => http.createServer((req, res) => fallbackMw(req, res, () => { res.writeHead(404); res.end() })),
+      async baseUrl => {
+        const html = await (await fetch(`${baseUrl}/spec/`)).text()
+        assert.ok(html.includes('<a class="brand" href="/spec/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec · spec</span></a>'))
+        assert.ok(html.includes('<a class="kb__nav-brand" href="/spec/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+        assert.doesNotMatch(html, /javascript:alert/)
+      }
+    )
+  }
 })
 
 test("central server renders safe devPreviews from devRoutesFile and onboard emits dev-server contract", async () => {
