@@ -80,6 +80,10 @@ function renderTopbar({ brandHref = "/", brandLabel = "spec", brandTrail = null,
     ? `<form class="topbar-form" method="post" action="/__auth/logout"><button type="submit" class="nav-link nav-link--btn">Sign out</button></form>`
     : ""
   const navAria = centralMode ? "Primary navigation" : "Knowledgebase navigation"
+  const navContent = `${linksHtml}${toolkitMenuHtml}${signOutHtml}`
+  const navHtml = navContent
+    ? `\n    <nav id="topbar-nav" class="topbar__right" aria-label="${navAria}">${navContent}</nav>`
+    : ""
   const brandHtml = brandTrail?.label
     ? `<div class="brand-group"><a class="brand" href="${escapeAttr(brandHref)}"><span class="brand__mark" aria-hidden="true">◆</span><span>${escapeHtml(brandLabel)}</span></a><span class="brand__sep" aria-hidden="true">${escapeHtml(brandTrail.sep || "·")}</span>${
         brandTrail.href
@@ -98,8 +102,7 @@ function renderTopbar({ brandHref = "/", brandLabel = "spec", brandTrail = null,
         ${brandHtml}
       </div>
       ${toggleHtml}
-    </div>
-    <nav id="topbar-nav" class="topbar__right" aria-label="${navAria}">${linksHtml}${toolkitMenuHtml}${signOutHtml}</nav>
+    </div>${navHtml}
   </div>
 </header>`
 }
@@ -369,15 +372,15 @@ export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMo
       </nav>`
     : ""
 
-  const rawHref = currentPath ? `${bp}/raw/${currentPath}` : `${bp}/index.json`
   const devLinks = [
-    { href: rawHref, label: "raw markdown" },
+    ...(currentPath ? [{ href: `${bp}/raw/${currentPath}`, label: "raw markdown" }] : []),
     { href: `${bp}/index.json`, label: "index.json" },
     { href: `${bp}/llms.txt`, label: "llms.txt" },
     { href: `${bp}/comments.json`, label: "comments.json" },
+    { href: centralMode ? "/base.md" : `${bp}/base.md`, label: "base.md" },
   ]
   const devDrawerHtml = `<details class="dev-drawer kb-dev-drawer">
-    <summary class="dev-drawer__toggle">Developer &amp; AI endpoints</summary>
+    <summary class="dev-drawer__toggle">Artifacts</summary>
     <div class="dev-drawer__body">
       <div class="dev-drawer__group">
         <span class="dev-drawer__label">Endpoints</span>
@@ -410,9 +413,7 @@ export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMo
         { href: "/base", label: "Base spec" },
         { href: "/setup", label: "Setup" },
       ]
-    : [
-        { href: `${bp}/base.md`, label: "Base spec" },
-      ]
+    : []
 
   const currentNavLabel =
     doc?.title ||

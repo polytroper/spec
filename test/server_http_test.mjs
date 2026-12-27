@@ -214,7 +214,16 @@ test("dev server and Node middleware dual-serve /spec/", async () => {
       assert.match(devSpecHtml, /<title>spec — Knowledgebase<\/title>/)
       assert.equal((devSpecHtml.match(/>llms\.txt</g) || []).length, 1)
       assert.equal((devSpecHtml.match(/>index\.json</g) || []).length, 1)
-      assert.ok(devSpecHtml.includes(">Base spec<"))
+      const devHeader = /<header class="topbar">([\s\S]*?)<\/header>/.exec(devSpecHtml)?.[1] || ""
+      assert.ok(!devHeader.includes("base.md"), "embedded topbar must not expose base.md")
+      assert.ok(!devHeader.includes("index.json"), "embedded topbar must not expose index.json")
+      assert.ok(!devHeader.includes("llms.txt"), "embedded topbar must not expose llms.txt")
+      assert.ok(!devHeader.includes("topbar__right"), "embedded topbar must omit empty nav")
+      const devDrawer = /<details class="dev-drawer kb-dev-drawer">([\s\S]*?)<\/details>/.exec(devSpecHtml)?.[1] || ""
+      assert.ok(devDrawer.includes('<summary class="dev-drawer__toggle">Artifacts</summary>'))
+      for (const href of ["/spec/raw/README.md", "/spec/index.json", "/spec/llms.txt", "/spec/comments.json", "/spec/base.md"]) {
+        assert.ok(devDrawer.includes(`href="${href}"`), `missing artifact link ${href}`)
+      }
       assert.equal((await fetch(`${baseUrl}/spec/llms.txt`)).status, 200)
     }
   )
@@ -240,7 +249,16 @@ test("dev server and Node middleware dual-serve /spec/", async () => {
       assert.ok(!embeddedHtml.includes('<a class="brand" href="/spec/">'))
       assert.equal((embeddedHtml.match(/>llms\.txt</g) || []).length, 1)
       assert.equal((embeddedHtml.match(/>index\.json</g) || []).length, 1)
-      assert.ok(embeddedHtml.includes(">Base spec<"))
+      const embeddedHeader = /<header class="topbar">([\s\S]*?)<\/header>/.exec(embeddedHtml)?.[1] || ""
+      assert.ok(!embeddedHeader.includes("base.md"), "embedded topbar must not expose base.md")
+      assert.ok(!embeddedHeader.includes("index.json"), "embedded topbar must not expose index.json")
+      assert.ok(!embeddedHeader.includes("llms.txt"), "embedded topbar must not expose llms.txt")
+      assert.ok(!embeddedHeader.includes("topbar__right"), "embedded topbar must omit empty nav")
+      const embeddedDrawer = /<details class="dev-drawer kb-dev-drawer">([\s\S]*?)<\/details>/.exec(embeddedHtml)?.[1] || ""
+      assert.ok(embeddedDrawer.includes('<summary class="dev-drawer__toggle">Artifacts</summary>'))
+      for (const href of ["/spec/raw/README.md", "/spec/index.json", "/spec/llms.txt", "/spec/comments.json", "/spec/base.md"]) {
+        assert.ok(embeddedDrawer.includes(`href="${href}"`), `missing artifact link ${href}`)
+      }
       assert.equal((await fetch(`${baseUrl}/spec/index.json`)).status, 200)
     }
   )
@@ -930,10 +948,14 @@ test("KB sidebar collapses secondary groups by default, expands active branch, a
       assert.doesNotMatch(overviewHtml, /<details class="kb__dgroup" open/)
 
       assert.match(overviewHtml, /\.kb__dgroup:not\(\[open\]\) > :not\(summary\),\s*\.kb__dir:not\(\[open\]\) > :not\(summary\) \{\s*display: none;/)
-      assert.match(overviewHtml, /\.nav-link, \.topbar__toggle \{[^}]*min-height: 38px;/)
-      assert.match(overviewHtml, /\.kb__link \{[^}]*min-height: 38px;/)
-      assert.match(overviewHtml, /\.kb-ai-bar a \{[^}]*min-height: 36px;/)
+      assert.match(overviewHtml, /\.nav-link, \.topbar__toggle \{[^}]*min-height: 40px;/)
+      assert.match(overviewHtml, /\.kb__link \{[^}]*min-height: 40px;/)
+      assert.match(overviewHtml, /\.dev-drawer__toggle \{[^}]*min-height: 40px;/)
+      assert.match(overviewHtml, /\.dev-drawer__link \{[^}]*min-height: 40px;/)
+      assert.match(overviewHtml, /\.kb__crumbs a \{[^}]*min-height: 40px;/)
+      assert.doesNotMatch(overviewHtml, /\.kb-ai-bar/)
       assert.match(overviewHtml, /@media \(max-width: 640px\) \{[\s\S]*?\.kb__dgroup-head, \.kb__dir-head, \.kb__crumbs a[\s\S]*?min-height: 44px;/)
+      assert.match(overviewHtml, /@media \(pointer: coarse\) \{[\s\S]*?\.kb__link[\s\S]*?\.dev-drawer__toggle[\s\S]*?\.dev-drawer__link[\s\S]*?min-height: 44px;/)
 
       const guideHtml = await (await fetch(`${baseUrl}/spec/ui/kb-reader/README`)).text()
       assert.match(guideHtml, /<details class="kb__dgroup" open data-default-open="true">\s*<summary class="kb__group kb__dgroup-head">Interface guides/)

@@ -141,7 +141,7 @@ main[tabindex="-1"]:focus-visible {
   text-decoration: none;
   padding: 6px 4px;
   border-radius: 6px;
-  min-height: 38px;
+  min-height: 40px;
   min-width: 0;
   max-width: 100%;
 }
@@ -184,7 +184,7 @@ main[tabindex="-1"]:focus-visible {
   color: var(--ink);
   font: 500 13px var(--font-mono);
   text-decoration: none;
-  min-height: 38px;
+  min-height: 40px;
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 .nav-link:hover, .topbar__toggle:hover { background: var(--hover-bg); border-color: var(--border-strong); text-decoration: none; }
@@ -285,7 +285,7 @@ main[tabindex="-1"]:focus-visible {
 .pill--bad { background: var(--bad-bg); border-color: var(--bad-border); color: var(--bad-ink); }
 .pill--info { background: var(--info-bg); border-color: var(--info-border); color: var(--info-ink); }
 .pill--custom { background: var(--custom-bg); border-color: var(--custom-border); color: var(--custom-ink); }
-a.pill { min-height: 36px; padding: 6px 12px; }
+a.pill { min-height: 40px; padding: 6px 12px; }
 
 /* ── Shared Buttons & Inputs ─────────────────────────────────────────────── */
 .btn {
@@ -294,7 +294,7 @@ a.pill { min-height: 36px; padding: 6px 12px; }
   justify-content: center;
   gap: 6px;
   padding: 8px 14px;
-  min-height: 38px;
+  min-height: 40px;
   border-radius: 8px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
@@ -320,7 +320,7 @@ a.pill { min-height: 36px; padding: 6px 12px; }
 }
 .btn--ghost:hover { color: var(--ink); border-color: var(--border-strong); background: var(--hover-bg); }
 .btn--ghost:focus-visible { color: var(--ink); border-color: var(--focus-ring); background: var(--hover-bg); text-decoration: none; }
-.btn--sm { padding: 6px 12px; min-height: 36px; font-size: 12.5px; }
+.btn--sm { padding: 6px 12px; min-height: 40px; font-size: 12.5px; }
 
 .input, .select, .textarea {
   width: 100%;
@@ -520,8 +520,8 @@ a.pill { min-height: 36px; padding: 6px 12px; }
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 12px;
-  min-height: 38px;
+  padding: 8px 12px;
+  min-height: 40px;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -588,8 +588,8 @@ a.pill { min-height: 36px; padding: 6px 12px; }
 .dev-drawer__link {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
-  padding: 6px 10px;
+  min-height: 40px;
+  padding: 8px 10px;
   border-radius: 7px;
   border: 1px solid var(--border);
   background: var(--surface-inset);
@@ -619,14 +619,14 @@ a.pill { min-height: 36px; padding: 6px 12px; }
 .kb-shell {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr) 320px;
-  min-height: calc(100vh - 58px);
+  min-height: calc(100vh - 61px);
 }
 
 .kb__nav {
   position: sticky;
-  top: 58px;
+  top: 61px;
   align-self: start;
-  max-height: calc(100vh - 58px);
+  max-height: calc(100vh - 61px);
   overflow-y: auto;
   border-right: 1px solid var(--border);
   padding: 16px 12px 40px;
@@ -686,7 +686,7 @@ a.pill { min-height: 36px; padding: 6px 12px; }
   letter-spacing: 0.06em;
 }
 .kb__group-n { margin-left: auto; color: var(--muted); }
-a.kb__group--link { display: flex; align-items: center; min-height: 38px; text-decoration: none; padding: 6px 8px; border-radius: 7px; }
+a.kb__group--link { display: flex; align-items: center; min-height: 40px; text-decoration: none; padding: 6px 8px; border-radius: 7px; }
 a.kb__group--link:hover { color: var(--ink); }
 a.kb__group--link.is-current { color: var(--focus-ring); }
 
@@ -703,7 +703,7 @@ a.kb__group--link.is-current { color: var(--focus-ring); }
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 38px;
+  min-height: 40px;
   border-radius: 7px;
   transition: background-color 120ms ease, color 120ms ease;
 }
@@ -735,7 +735,7 @@ a.kb__group--link.is-current { color: var(--focus-ring); }
   justify-content: space-between;
   gap: 8px;
   padding: 8px 10px;
-  min-height: 38px;
+  min-height: 40px;
   border-radius: 7px;
   color: var(--muted);
   font-size: 14px;
@@ -783,7 +783,7 @@ a.kb__group--link.is-current { color: var(--focus-ring); }
   font: 12.5px var(--font-mono);
   color: var(--warm-muted);
 }
-.kb__crumbs a { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 36px; padding: 4px 6px; color: var(--link); text-decoration: none; border-radius: 4px; }
+.kb__crumbs a { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 40px; padding: 6px 8px; color: var(--link); text-decoration: none; border-radius: 4px; }
 .kb__crumbs a:hover { text-decoration: underline; }
 .kb__crumb-sep { color: var(--muted); }
 
@@ -939,32 +939,10 @@ mark.kb-hl {
 }
 mark.kb-hl--flash { background: var(--hl-flash); color: var(--ink); }
 
-.kb-ai-bar {
-  width: 100%;
-  max-width: 760px;
-  margin: 0 0 18px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border-subtle);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  font: 12px var(--font-mono);
-  color: var(--muted);
-}
-.kb-ai-bar a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  text-decoration: none;
-}
-.kb-ai-bar a:hover { background: var(--hover-bg); text-decoration: underline; }
 .kb-previews-bar {
   width: 100%;
   max-width: 760px;
-  margin: -8px 0 18px;
+  margin: 0 0 18px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
@@ -978,9 +956,9 @@ mark.kb-hl--flash { background: var(--hl-flash); color: var(--ink); }
 /* ── Comments Rail ───────────────────────────────────────────────────────── */
 .kb__comments {
   position: sticky;
-  top: 58px;
+  top: 61px;
   align-self: start;
-  max-height: calc(100vh - 58px);
+  max-height: calc(100vh - 61px);
   overflow-y: auto;
   border-left: 1px solid var(--border);
   background: var(--surface);
@@ -997,7 +975,7 @@ mark.kb-hl--flash { background: var(--hl-flash); color: var(--ink); }
 }
 .kb__comments-hint { color: var(--muted); font: 12px var(--font-mono); margin: 0 0 12px; }
 .kb__comments-empty { color: var(--muted); font-size: 13.5px; }
-.kb__page-note-btn { width: 100%; min-height: 38px; margin-bottom: 12px; }
+.kb__page-note-btn { width: 100%; min-height: 40px; margin-bottom: 12px; }
 
 .kb__comment {
   border: 1px solid var(--border-strong);
@@ -1046,7 +1024,7 @@ mark.kb-hl--flash { background: var(--hl-flash); color: var(--ink); }
   transform: translate(-50%, 0);
   z-index: 80;
   padding: 8px 14px;
-  min-height: 38px;
+  min-height: 40px;
   border: 1px solid var(--accent);
   border-radius: 999px;
   background: var(--accent);
@@ -1334,10 +1312,10 @@ mark.kb-hl--flash { background: var(--hl-flash); color: var(--ink); }
   .page-shell { padding: 18px 12px 52px; }
   .site-footer { flex-direction: column; align-items: stretch; }
   .dev-drawer { width: 100%; }
-  .btn, .nav-link, .topbar__toggle, .tab, .kb__link, .kb__dgroup-head, .kb__dir-head, .kb__crumbs a, .brand, .input, .select, a.kb__group--link, .card__title a, .kb-ai-bar a, .kb-previews-bar a, a.pill, .dev-preview-link, .tool-link, .site-footer a, .dev-drawer__toggle, .dev-drawer__link, .toolkit-menu__toggle, .toolkit-menu__item {
+  .btn, .btn--sm, .nav-link, .topbar__toggle, .tab, .kb__link, .kb__dgroup-head, .kb__dir-head, .kb__crumbs a, .brand, .input, .select, a.kb__group--link, .card__title a, .kb-previews-bar a, a.pill, .dev-preview-link, .tool-link, .site-footer a, .dev-drawer__toggle, .dev-drawer__link, .toolkit-menu__toggle, .toolkit-menu__item, .kb__add {
     min-height: 44px;
   }
-  .card__title a, .kb-ai-bar a, .kb-previews-bar a, .dev-preview-link, .tool-link, .site-footer a, a.kb__group--link, .dev-drawer__link, .kb__crumbs a {
+  .card__title a, .kb-previews-bar a, .dev-preview-link, .tool-link, .site-footer a, a.kb__group--link, .dev-drawer__link, .kb__crumbs a {
     display: inline-flex;
     align-items: center;
   }
@@ -1351,6 +1329,9 @@ mark.kb-hl--flash { background: var(--hl-flash); color: var(--ink); }
 }
 
 @media (pointer: coarse) {
+  .btn, .btn--sm, .nav-link, .topbar__toggle, .tab, .kb__link, .kb__dgroup-head, .kb__dir-head, .kb__crumbs a, .brand, .input, .select, a.kb__group--link, .card__title a, .kb-previews-bar a, a.pill, .dev-preview-link, .tool-link, .site-footer a, .dev-drawer__toggle, .dev-drawer__link, .toolkit-menu__toggle, .toolkit-menu__item, .kb__add {
+    min-height: 44px;
+  }
   a.pill, a.tool-link, .tool-link, .dev-preview-link { min-height: 44px; padding: 6px 12px; }
 }
 
