@@ -247,6 +247,8 @@ test("sanitizeLocalReturnPath, isUserAuthorizedForApp, verifyOidcIdToken, and au
   assert.equal(sanitizeLocalReturnPath("https://evil.example/x"), "/")
   assert.equal(sanitizeLocalReturnPath("/\\evil.example"), "/")
   assert.equal(sanitizeLocalReturnPath("/__auth/callback?code=1"), "/")
+  assert.equal(sanitizeLocalReturnPath("/~auth/callback?code=1"), "/")
+  assert.equal(sanitizeLocalReturnPath("/%7Eauth/status"), "/")
 
   assert.equal(isUserAuthorizedForApp({ role: "owner", allowedApps: [] }, { publicUrl: "https://spec.example.test" }), true)
   assert.equal(isUserAuthorizedForApp({ role: "member", allowedApps: ["spec"] }, { publicUrl: "https://spec.example.test" }), true)

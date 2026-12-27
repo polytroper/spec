@@ -104,12 +104,12 @@ export function readJsonBody(req, { maxBytes = 65536 } = {}) {
 }
 
 export function normalizeEncodedTilde(rawPath) {
-  return String(rawPath || "").replace(/^\/%7e(?=\/|$)/i, "/~")
+  return String(rawPath || "/").replace(/^\/%7e/i, "/~")
 }
 
 export function createProjectSpecHandler({
   project,
-  basePath = "/spec",
+  basePath = "/~spec",
   centralMode = false,
   appHref = "/",
   theme = loadTheme(),
@@ -118,7 +118,7 @@ export function createProjectSpecHandler({
   specRoot = SPEC_ROOT,
   toolkitLinks = [],
 } = {}) {
-  const bp = String(basePath || "/spec").replace(/\/+$/, "")
+  const bp = String(basePath || "/~spec").replace(/\/+$/, "")
 
   return async function handleProjectRequest(req, res, { subPath = null, auth = null, devPreviews = [] } = {}) {
     const method = req.method || "GET"

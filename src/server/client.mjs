@@ -477,7 +477,7 @@ export const SETUP_CLIENT_JS = `(() => {
         '<span class="pill ' + (data.ownership === "hackclub" ? "pill--custom" : "pill--ok") + '">' + esc(data.ownership) + '</span>' +
         '<span class="pill">docs: ' + esc((data.context?.docsFiles || []).length) + '</span>' +
         "</div>" +
-        "<h3>Recommended /spec/ Adapter</h3>" +
+        "<h3>Recommended /~spec/ Adapter</h3>" +
         '<pre class="code-block">' + esc(data.stack?.snippet || "") + "</pre>" +
         "<h3>Discovered AI Guides</h3><ul>" + guides + "</ul>" +
         "<h3>Discovered Root Markdown</h3><ul>" + rootMd + "</ul>";

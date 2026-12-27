@@ -102,6 +102,9 @@ test("inspectRepo discovers AI context, stack, ownership, and preserves existing
     const newAgents = fs.readFileSync(path.join(newRepo, "AGENTS.md"), "utf8")
     assert.match(newAgents, /base-spec\.md/)
     assert.match(newAgents, /docs\/ui\//)
+    assert.match(newAgents, /\/~spec\//)
+    const newEng = fs.readFileSync(path.join(newRepo, "docs/engineering-principles.md"), "utf8")
+    assert.match(newEng, /\/~spec\//)
     assert.ok(fs.existsSync(path.join(newRepo, "audit.config.mjs")))
     assert.ok(fs.existsSync(auditFile))
   } finally {

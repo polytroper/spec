@@ -4,8 +4,8 @@ A zero-dependency, wiki-style knowledgebase for both AI agents and human reviewe
 
 `spec` serves every project's `docs/` directory in two places simultaneously:
 
-1. **Central multi-project console** — e.g. `spec.indy.rip/<slug>/` behind Cloudflare Access (with `/setup` for creating new projects or onboarding existing repos, and `/spec/` serving `spec`'s own knowledgebase).
-2. **Project dev-URL dual-serving** — `/spec/` mounted alongside any project's own dev server so collaborators without private domain access can browse and comment locally.
+1. **Central multi-project console** — e.g. `spec.indy.rip/<slug>/` behind OIDC / Cloudflare Access (with `/setup` for creating new projects or onboarding existing repos, `/spec/` as the central `<slug>` view, and `/~spec/` as the embedded self KB matching every other app).
+2. **Project dev-URL dual-serving** — `/~spec/` mounted alongside any project's own dev server (legacy `/~/spec/*` redirects `301` to `/~spec/*`) so collaborators without private domain access can browse and comment locally.
 
 ## Features
 
@@ -27,8 +27,8 @@ Requires **Node >= 22**. Zero runtime npm dependencies.
 # Start the central multi-project server (default 127.0.0.1:4120)
 SPEC_SCAN_DIRS=/path/to/projects ./bin/spec serve
 
-# Start a single-project /spec/ dev server (default 127.0.0.1:4121)
-./bin/spec dev --dir . --base-path /spec
+# Start a single-project /~spec/ dev server (default 127.0.0.1:4121)
+./bin/spec dev --dir . --base-path /~spec
 
 # CLI usage
 ./bin/spec list --dir .
@@ -55,11 +55,11 @@ Host-specific configuration lives outside this public repository:
 Onboarded projects stay host-agnostic while working seamlessly behind any reverse proxy or branch preview router:
 
 - Honor `PORT` and `HOST` environment variables so multiple worktrees/branches can run concurrently.
-- Serve cleanly from `/` (avoid hardcoded subpath prefixes) and mount `/spec/` in dev.
+- Serve cleanly from `/` (avoid hardcoded subpath prefixes) and mount `/~spec/` in dev.
 - Respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` in dev mode.
 - Optional `dev` metadata (`command`, `defaultPort`, `basePath`, `healthPath`) is preserved in `spec.config.json`.
 
-## Drop-in `/spec/` Dev Adapters
+## Drop-in `/~spec/` Dev Adapters
 
 - `adapters/node.mjs` — Node/Connect/Express middleware (`createSpecMiddleware`)
 - `adapters/vite.mjs` — Vite dev-server plugin (`specVitePlugin`)
@@ -69,4 +69,4 @@ Onboarded projects stay host-agnostic while working seamlessly behind any revers
 
 ## License & Documentation
 
-Read `docs/README.md` (or browse `/spec/` when running `spec`).
+Read `docs/README.md` (or browse `/~spec/` or `/spec/` when running `spec`).

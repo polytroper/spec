@@ -1,4 +1,4 @@
-"""Dev-only WSGI middleware that auto-starts `spec dev` and proxies /spec/."""
+"""Dev-only WSGI middleware that auto-starts `spec dev` and proxies /~spec/."""
 
 import os
 import re
@@ -9,13 +9,13 @@ import urllib.error
 import urllib.request
 
 
-_TILDE_RE = re.compile(r"^/%7[eE](?=/|$)")
+_TILDE_RE = re.compile(r"^/%7[eE]")
 
 
 class SpecDevMiddleware:
-    """Wrap any WSGI app (Flask, Django, FastAPI-via-WSGI) to serve /spec/ locally."""
+    """Wrap any WSGI app (Flask, Django, FastAPI-via-WSGI) to serve /~spec/ locally."""
 
-    def __init__(self, app, root_dir=".", base_path="/spec", port=4121, auto_sync=True):
+    def __init__(self, app, root_dir=".", base_path="/~spec", port=4121, auto_sync=True):
         self.app = app
         self.root_dir = os.path.abspath(root_dir)
         self.base_path = base_path.rstrip("/")
@@ -67,6 +67,12 @@ class SpecDevMiddleware:
 
     def __call__(self, environ, start_response):
         path = self._normalize_path(environ.get("PATH_INFO", "/"))
+        if self.base_path != "/~/spec" and (path == "/~/spec" or path.startswith("/~/spec/")):
+            rest = "/" if path == "/~/spec" else path[len("/~/spec"):]
+            qs = environ.get("QUERY_STRING", "")
+            loc = f"{self.base_path}{rest}" + (f"?{qs}" if qs else "")
+            start_response("301 Moved Permanently", [("Location", loc), ("Content-Type", "text/plain; charset=utf-8")])
+            return [b""]
         if path != self.base_path and not path.startswith(f"{self.base_path}/"):
             return self.app(environ, start_response)
 

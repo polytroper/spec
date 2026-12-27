@@ -55,7 +55,7 @@ test("root console and pages expose high-contrast :focus-visible rings and focus
         assert.ok(css.includes(sel), `Expected ${sel} rule in inline stylesheet`)
       }
 
-      for (const route of ["/spec/", "/base", "/setup"]) {
+      for (const route of ["/spec/", "/~spec/", "/base", "/setup"]) {
         const html = await (await fetch(`${baseUrl}${route}`)).text()
         assert.match(html, /<main id="main" tabindex="-1"/, `Expected focusable <main> on ${route}`)
       }

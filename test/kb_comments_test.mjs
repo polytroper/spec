@@ -73,9 +73,9 @@ test("doc tree, link rewriting, figure promotion, placeholders, and sources foot
     assert.equal(tree.sections[0].name, "guides")
     assert.deepEqual(tree.decisions, ["decisions/README.md", "decisions/0001-init.md"])
 
-    const editor = renderKbDocument(project, "ui/editor/README.md", { basePath: "/spec" })
+    const editor = renderKbDocument(project, "ui/editor/README.md", { basePath: "/~spec" })
     assert.ok(editor)
-    assert.match(editor.html, /<figure class="kb-figure"><img src="\/spec\/asset\/ui\/editor\/images\/ok\.png" alt="Shot" loading="lazy"><figcaption>Shot<\/figcaption><\/figure>/)
+    assert.match(editor.html, /<figure class="kb-figure"><img src="\/~spec\/asset\/ui\/editor\/images\/ok\.png" alt="Shot" loading="lazy"><figcaption>Shot<\/figcaption><\/figure>/)
     assert.match(editor.html, /kb-figure--pending/)
     assert.match(editor.html, /Screenshot pending/)
     assert.match(editor.html, /missing\.png/)
@@ -122,12 +122,12 @@ test("JSONL comment CRUD, index.json, llms.txt, and checkKb", () => {
     assert.equal(all.length, 1)
     assert.equal(all[0].body, "Clarify setup steps.")
 
-    const idx = buildKbIndex(project, { basePath: "/spec" })
+    const idx = buildKbIndex(project, { basePath: "/~spec" })
     assert.equal(idx.openCommentsCount, 1)
     assert.ok(idx.docs.some(d => d.path === "README.md" && d.openComments === 1))
-    const llms = renderLlmsTxt(project, { basePath: "/spec" })
+    const llms = renderLlmsTxt(project, { basePath: "/~spec" })
     assert.match(llms, /# demo/)
-    assert.match(llms, /\/spec\/raw\/README\.md/)
+    assert.match(llms, /\/~spec\/raw\/README\.md/)
 
     // Open comment triggers med finding in checkKb
     const chkOpen = checkKb(project)

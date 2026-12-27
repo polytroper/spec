@@ -77,7 +77,7 @@ function renderTopbar({ brandHref = "/", brandLabel = "spec", brandTrail = null,
           .join("")}</div></details>`
       : ""
   const signOutHtml = showSignOut
-    ? `<form class="topbar-form" method="post" action="/__auth/logout"><button type="submit" class="nav-link nav-link--btn">Sign out</button></form>`
+    ? `<form class="topbar-form" method="post" action="/~auth/logout"><button type="submit" class="nav-link nav-link--btn">Sign out</button></form>`
     : ""
   const navAria = centralMode ? "Primary navigation" : "Knowledgebase navigation"
   const navContent = `${linksHtml}${toolkitMenuHtml}${signOutHtml}`
@@ -277,7 +277,7 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = 
   })
 }
 
-export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMode = false, appHref = "/", theme, devPreviews = [], auth = null, toolkitLinks = [] }) {
+export function renderKbHtml({ project, tree, doc, basePath = "/~spec", centralMode = false, appHref = "/", theme, devPreviews = [], auth = null, toolkitLinks = [] }) {
   const bp = basePath.replace(/\/+$/, "")
   const homeHref = `${bp}/`
   const resolvedAppHref = centralMode ? null : normalizeAppHref(appHref)
@@ -719,7 +719,7 @@ export function renderAuthStatusHtml({
     .map((m, i) => `<span class="${i === 0 ? pillCls : "pill"}">${escapeHtml(m)}</span>`)
     .join("")}</div>`
   const signOutForm = showSignOut
-    ? `<form class="topbar-form" method="post" action="/__auth/logout"><button type="submit" class="btn btn--ghost">Sign out</button></form>`
+    ? `<form class="topbar-form" method="post" action="/~auth/logout"><button type="submit" class="btn btn--ghost">Sign out</button></form>`
     : ""
   const body = `${renderTopbar({
     brandHref: "/",

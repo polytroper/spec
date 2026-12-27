@@ -3,7 +3,8 @@ import { atomicWriteJson, safeReadJson } from "./env.mjs"
 
 export const SESSION_COOKIE = "spec_sid"
 export const OIDC_COOKIE = "spec_oidc"
-export const AUTH_ROUTE_PREFIX = "/__auth"
+export const AUTH_ROUTE_PREFIX = "/~auth"
+export const LEGACY_AUTH_ROUTE_PREFIX = "/__auth"
 export const DEFAULT_SESSION_TTL_SEC = 30 * 24 * 60 * 60
 export const OIDC_STATE_TTL_SEC = 300
 export const MAX_PENDING_OIDC_STATES = 500
@@ -86,7 +87,13 @@ export function sanitizeLocalReturnPath(raw, fallback = "/") {
     return fallback
   }
   if (parsed.origin !== "http://127.0.0.1") return fallback
-  if (parsed.pathname === AUTH_ROUTE_PREFIX || parsed.pathname.startsWith(`${AUTH_ROUTE_PREFIX}/`)) {
+  const normPath = parsed.pathname.replace(/^\/%7e/i, "/~")
+  if (
+    normPath === AUTH_ROUTE_PREFIX ||
+    normPath.startsWith(`${AUTH_ROUTE_PREFIX}/`) ||
+    normPath === LEGACY_AUTH_ROUTE_PREFIX ||
+    normPath.startsWith(`${LEGACY_AUTH_ROUTE_PREFIX}/`)
+  ) {
     return fallback
   }
   return `${parsed.pathname}${parsed.search}`
@@ -324,7 +331,7 @@ export function buildLoginRedirect({ store, authConfig, req, returnTo = "/" }) {
     location: authorizeUrl.toString(),
     cookies: [
       formatCookie(OIDC_COOKIE, cookieSecret, {
-        path: AUTH_ROUTE_PREFIX,
+        path: "/",
         maxAge: OIDC_STATE_TTL_SEC,
         secure: isRequestSecure(req, authConfig),
         sameSite: "Lax",

@@ -3,10 +3,10 @@
 require "net/http"
 require "uri"
 
-# Rack dev-only middleware that auto-starts `spec dev` and proxies /spec/.
+# Rack dev-only middleware that auto-starts `spec dev` and proxies /~spec/.
 # Intended for development environments only (e.g. config/environments/development.rb).
 class SpecDevMiddleware
-  def initialize(app, root: Dir.pwd, base_path: "/spec", port: 4121, auto_sync: true)
+  def initialize(app, root: Dir.pwd, base_path: "/~spec", port: 4121, auto_sync: true)
     @app = app
     @root = root.to_s
     @base_path = base_path.sub(%r{/+\z}, "")
@@ -18,6 +18,12 @@ class SpecDevMiddleware
 
   def call(env)
     path = normalize_tilde(env["PATH_INFO"].to_s)
+    if @base_path != "/~/spec" && (path == "/~/spec" || path.start_with?("/~/spec/"))
+      rest = path == "/~/spec" ? "/" : path.sub(%r{\A/~/spec}, "")
+      query = env["QUERY_STRING"].to_s
+      loc = query.empty? ? "#{@base_path}#{rest}" : "#{@base_path}#{rest}?#{query}"
+      return [301, { "location" => loc, "content-type" => "text/plain; charset=utf-8" }, [""]]
+    end
     return @app.call(env) unless path == @base_path || path.start_with?("#{@base_path}/")
 
     ensure_server!
@@ -29,7 +35,7 @@ class SpecDevMiddleware
   private
 
   def normalize_tilde(path)
-    path.sub(%r{\A/%7[eE](?=/|\z)}, "/~")
+    path.sub(%r{\A/%7[eE]}, "/~")
   end
 
   def spec_command

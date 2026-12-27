@@ -11,7 +11,7 @@ import { clearOidcJwksCache } from "../src/core/oidc.mjs"
 import { SPEC_ROOT, withEphemeralServer } from "../src/core/env.mjs"
 import { createDevSpecServer, createSpecServer } from "../src/server/server.mjs"
 
-test("central server serves fleet, /spec/, redirects legacy /~/spec/ -> /spec/, comments CRUD, CSRF, /setup, and security checks", async () => {
+test("central server serves fleet, /spec/, /~spec/, redirects legacy /~/spec/ -> /~spec/, comments CRUD, CSRF, /setup, and security checks", async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "spec-http-test-"))
   const scanDir = path.join(tmp, "projects")
   const sampleRepo = path.join(scanDir, "sample-repo")
@@ -61,11 +61,37 @@ test("central server serves fleet, /spec/, redirects legacy /~/spec/ -> /spec/, 
 
         const redir2 = await fetch(`${baseUrl}/~/spec`, { redirect: "manual" })
         assert.equal(redir2.status, 301)
-        assert.equal(redir2.headers.get("location"), "/spec/")
+        assert.equal(redir2.headers.get("location"), "/~spec/")
 
         const redir3 = await fetch(`${baseUrl}/%7E/spec/llms.txt`, { redirect: "manual" })
         assert.equal(redir3.status, 301)
-        assert.equal(redir3.headers.get("location"), "/spec/llms.txt")
+        assert.equal(redir3.headers.get("location"), "/~spec/llms.txt")
+
+        const tildeSelfRes = await fetch(`${baseUrl}/~spec/`)
+        assert.equal(tildeSelfRes.status, 200)
+        const tildeSelfHtml = await tildeSelfRes.text()
+        assert.ok(tildeSelfHtml.includes('<a class="brand" href="/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+        assert.ok(tildeSelfHtml.includes('<a class="brand brand--sub" href="/~spec/">KB</a>'))
+        assert.equal((await fetch(`${baseUrl}/~spec/index.json`)).status, 200)
+
+        const rawTildeStatus = await new Promise((resolve, reject) => {
+          const u = new URL(baseUrl)
+          const req = http.request({ host: u.hostname, port: u.port, path: "/%7Espec/", method: "GET" }, res => {
+            res.resume()
+            resolve(res.statusCode)
+          })
+          req.on("error", reject)
+          req.end()
+        })
+        assert.equal(rawTildeStatus, 200)
+
+        if (fs.existsSync(path.join(SPEC_ROOT, "vendor/design/adapters/node.mjs"))) {
+          const designRedir = await fetch(`${baseUrl}/~/design/palette`, { redirect: "manual" })
+          assert.equal(designRedir.status, 301)
+          assert.equal(designRedir.headers.get("location"), "/~design/palette")
+          const designTokens = await fetch(`${baseUrl}/~design/tokens.css`)
+          assert.equal(designTokens.status, 200)
+        }
 
         const r = await fetch(`${baseUrl}/spec/`)
         assert.equal(r.status, 200, `/spec/ returned ${r.status}`)
@@ -200,15 +226,21 @@ test("central server serves fleet, /spec/, redirects legacy /~/spec/ -> /spec/, 
   }
 })
 
-test("dev server and Node middleware dual-serve /spec/", async () => {
+test("dev server and Node middleware dual-serve /~spec/, redirect /~/spec*, and leave bare /spec untouched", async () => {
   await withEphemeralServer(
     () => createDevSpecServer({ rootDir: SPEC_ROOT }),
     async baseUrl => {
       assert.equal((await fetch(`${baseUrl}/health`)).status, 200)
       const rootRedir = await fetch(`${baseUrl}/`, { redirect: "manual" })
       assert.equal(rootRedir.status, 302)
-      assert.equal(rootRedir.headers.get("location"), "/spec/")
-      const devSpecRes = await fetch(`${baseUrl}/spec/`)
+      assert.equal(rootRedir.headers.get("location"), "/~spec/")
+      const legacyRedir = await fetch(`${baseUrl}/~/spec`, { redirect: "manual" })
+      assert.equal(legacyRedir.status, 301)
+      assert.equal(legacyRedir.headers.get("location"), "/~spec/")
+      const legacySubRedir = await fetch(`${baseUrl}/~/spec/llms.txt?v=1`, { redirect: "manual" })
+      assert.equal(legacySubRedir.status, 301)
+      assert.equal(legacySubRedir.headers.get("location"), "/~spec/llms.txt?v=1")
+      const devSpecRes = await fetch(`${baseUrl}/~spec/`)
       assert.equal(devSpecRes.status, 200)
       const devSpecHtml = await devSpecRes.text()
       assert.match(devSpecHtml, /<title>spec — Knowledgebase<\/title>/)
@@ -221,10 +253,21 @@ test("dev server and Node middleware dual-serve /spec/", async () => {
       assert.ok(!devHeader.includes("topbar__right"), "embedded topbar must omit empty nav")
       const devDrawer = /<details class="dev-drawer kb-dev-drawer">([\s\S]*?)<\/details>/.exec(devSpecHtml)?.[1] || ""
       assert.ok(devDrawer.includes('<summary class="dev-drawer__toggle">Artifacts</summary>'))
-      for (const href of ["/spec/raw/README.md", "/spec/index.json", "/spec/llms.txt", "/spec/comments.json", "/spec/base.md"]) {
+      for (const href of ["/~spec/raw/README.md", "/~spec/index.json", "/~spec/llms.txt", "/~spec/comments.json", "/~spec/base.md"]) {
         assert.ok(devDrawer.includes(`href="${href}"`), `missing artifact link ${href}`)
       }
-      assert.equal((await fetch(`${baseUrl}/spec/llms.txt`)).status, 200)
+      assert.equal((await fetch(`${baseUrl}/~spec/llms.txt`)).status, 200)
+      assert.equal((await fetch(`${baseUrl}/spec/`)).status, 404)
+      const encStatus = await new Promise((resolve, reject) => {
+        const u = new URL(baseUrl)
+        const req = http.request({ host: u.hostname, port: u.port, path: "/%7Espec/", method: "GET" }, res => {
+          res.resume()
+          resolve(res.statusCode)
+        })
+        req.on("error", reject)
+        req.end()
+      })
+      assert.equal(encStatus, 200)
     }
   )
 
@@ -239,14 +282,29 @@ test("dev server and Node middleware dual-serve /spec/", async () => {
       }),
     async baseUrl => {
       assert.equal(await (await fetch(`${baseUrl}/app`)).text(), "host-app-ok")
-      const embeddedRes = await fetch(`${baseUrl}/spec/`)
+      assert.equal(await (await fetch(`${baseUrl}/spec`)).text(), "host-app-ok")
+      assert.equal(await (await fetch(`${baseUrl}/spec/`)).text(), "host-app-ok")
+      const mwLegacy = await fetch(`${baseUrl}/~/spec/README.md?a=1`, { redirect: "manual" })
+      assert.equal(mwLegacy.status, 301)
+      assert.equal(mwLegacy.headers.get("location"), "/~spec/README.md?a=1")
+      const mwEncStatus = await new Promise((resolve, reject) => {
+        const u = new URL(baseUrl)
+        const req = http.request({ host: u.hostname, port: u.port, path: "/%7Espec/", method: "GET" }, res => {
+          res.resume()
+          resolve(res.statusCode)
+        })
+        req.on("error", reject)
+        req.end()
+      })
+      assert.equal(mwEncStatus, 200)
+      const embeddedRes = await fetch(`${baseUrl}/~spec/`)
       assert.equal(embeddedRes.status, 200)
       const embeddedHtml = await embeddedRes.text()
       assert.ok(embeddedHtml.includes('<a class="brand" href="/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
       assert.ok(embeddedHtml.includes('<span class="brand__sep" aria-hidden="true">·</span>'))
-      assert.ok(embeddedHtml.includes('<a class="brand brand--sub" href="/spec/">KB</a>'))
+      assert.ok(embeddedHtml.includes('<a class="brand brand--sub" href="/~spec/">KB</a>'))
       assert.doesNotMatch(embeddedHtml, /kb__nav-brand/)
-      assert.ok(!embeddedHtml.includes('<a class="brand" href="/spec/">'))
+      assert.ok(!embeddedHtml.includes('<a class="brand" href="/~spec/">'))
       assert.equal((embeddedHtml.match(/>llms\.txt</g) || []).length, 1)
       assert.equal((embeddedHtml.match(/>index\.json</g) || []).length, 1)
       const embeddedHeader = /<header class="topbar">([\s\S]*?)<\/header>/.exec(embeddedHtml)?.[1] || ""
@@ -256,10 +314,10 @@ test("dev server and Node middleware dual-serve /spec/", async () => {
       assert.ok(!embeddedHeader.includes("topbar__right"), "embedded topbar must omit empty nav")
       const embeddedDrawer = /<details class="dev-drawer kb-dev-drawer">([\s\S]*?)<\/details>/.exec(embeddedHtml)?.[1] || ""
       assert.ok(embeddedDrawer.includes('<summary class="dev-drawer__toggle">Artifacts</summary>'))
-      for (const href of ["/spec/raw/README.md", "/spec/index.json", "/spec/llms.txt", "/spec/comments.json", "/spec/base.md"]) {
+      for (const href of ["/~spec/raw/README.md", "/~spec/index.json", "/~spec/llms.txt", "/~spec/comments.json", "/~spec/base.md"]) {
         assert.ok(embeddedDrawer.includes(`href="${href}"`), `missing artifact link ${href}`)
       }
-      assert.equal((await fetch(`${baseUrl}/spec/index.json`)).status, 200)
+      assert.equal((await fetch(`${baseUrl}/~spec/index.json`)).status, 200)
     }
   )
 
@@ -267,9 +325,9 @@ test("dev server and Node middleware dual-serve /spec/", async () => {
   await withEphemeralServer(
     () => http.createServer((req, res) => customMw(req, res, () => { res.writeHead(404); res.end() })),
     async baseUrl => {
-      const html = await (await fetch(`${baseUrl}/spec/`)).text()
+      const html = await (await fetch(`${baseUrl}/~spec/`)).text()
       assert.ok(html.includes('<a class="brand" href="/app"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
-      assert.ok(html.includes('<a class="brand brand--sub" href="/spec/">KB</a>'))
+      assert.ok(html.includes('<a class="brand brand--sub" href="/~spec/">KB</a>'))
       assert.doesNotMatch(html, /kb__nav-brand/)
     }
   )
@@ -279,8 +337,8 @@ test("dev server and Node middleware dual-serve /spec/", async () => {
     await withEphemeralServer(
       () => http.createServer((req, res) => fallbackMw(req, res, () => { res.writeHead(404); res.end() })),
       async baseUrl => {
-        const html = await (await fetch(`${baseUrl}/spec/`)).text()
-        assert.ok(html.includes('<a class="brand" href="/spec/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+        const html = await (await fetch(`${baseUrl}/~spec/`)).text()
+        assert.ok(html.includes('<a class="brand" href="/~spec/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
         assert.doesNotMatch(html, /spec · spec/)
         assert.doesNotMatch(html, /kb__nav-brand/)
         assert.doesNotMatch(html, /javascript:alert/)
@@ -648,7 +706,10 @@ test("OIDC PKCE S256 login, /auth/ project KB coexistence, RBAC, replay protecti
             }),
           async specUrl => {
             assert.equal((await fetch(`${specUrl}/health`)).status, 200)
-            const statusJson = await (await fetch(`${specUrl}/__auth/status?format=json`)).json()
+            const authRootRedir = await fetch(`${specUrl}/~auth`, { redirect: "manual" })
+            assert.equal(authRootRedir.status, 302)
+            assert.equal(authRootRedir.headers.get("location"), "/~auth/status")
+            const statusJson = await (await fetch(`${specUrl}/~auth/status?format=json`)).json()
             assert.deepEqual(statusJson, {
               authenticated: false,
               mode: "oidc",
@@ -656,10 +717,26 @@ test("OIDC PKCE S256 login, /auth/ project KB coexistence, RBAC, replay protecti
               displayName: null,
               role: null,
             })
+            // Legacy /__auth/status remains active for backward compatibility
+            assert.equal((await fetch(`${specUrl}/__auth/status?format=json`)).status, 200)
 
-            // Non-HTML request to / and HTML request to /api/projects both fail closed with 401
+            // Non-HTML request to / and HTML request to /api/projects or /~spec/index.json fail closed with 401
             assert.equal((await fetch(`${specUrl}/`, { headers: { Accept: "*/*" } })).status, 401)
             assert.equal((await fetch(`${specUrl}/api/projects`, { headers: { Accept: "text/html" } })).status, 401)
+            for (const machinePath of [
+              "/~spec/index.json",
+              "/~spec/llms.txt",
+              "/~spec/comments",
+              "/~spec/comments.json",
+              "/~spec/base.md",
+              "/~spec/base/raw",
+              "/~spec/raw/README.md",
+              "/~spec/asset/missing.png",
+              "/~design/api/state",
+            ]) {
+              const mr = await fetch(`${specUrl}${machinePath}`, { headers: { Accept: "text/html" }, redirect: "manual" })
+              assert.equal(mr.status, 401, `${machinePath} should return 401 not login redirect`)
+            }
 
             // Browser HTML GET to /auth/ (project KB!) redirects to mock /oauth/authorize with PKCE S256
             const startRes = await fetch(`${specUrl}/auth/`, {
@@ -671,22 +748,22 @@ test("OIDC PKCE S256 login, /auth/ project KB coexistence, RBAC, replay protecti
             assert.equal(authLoc.origin, authBaseUrl)
             assert.equal(authLoc.pathname, "/oauth/authorize")
             assert.equal(authLoc.searchParams.get("code_challenge_method"), "S256")
-            assert.equal(authLoc.searchParams.get("redirect_uri"), `${specUrl}/__auth/callback`)
+            assert.equal(authLoc.searchParams.get("redirect_uri"), `${specUrl}/~auth/callback`)
             const setCookies = startRes.headers.getSetCookie()
             const oidcCookie = setCookies.find(c => c.startsWith("spec_oidc="))
             assert.ok(oidcCookie)
-            assert.match(oidcCookie, /Path=\/__auth/)
+            assert.match(oidcCookie, /Path=\/(?:;|$)/)
             assert.match(oidcCookie, /HttpOnly/)
             const oidcCookiePair = oidcCookie.split(";")[0]
 
-            // Issue authorization code and complete callback
+            // Issue authorization code and complete callback on canonical /~auth/callback
             codes.set("code-owner", {
               codeChallenge: authLoc.searchParams.get("code_challenge"),
               nonce: authLoc.searchParams.get("nonce"),
               identity: nextIdentity,
             })
             const cbRes = await fetch(
-              `${specUrl}/__auth/callback?code=code-owner&state=${encodeURIComponent(authLoc.searchParams.get("state"))}`,
+              `${specUrl}/~auth/callback?code=code-owner&state=${encodeURIComponent(authLoc.searchParams.get("state"))}`,
               { headers: { Cookie: oidcCookiePair }, redirect: "manual" }
             )
             assert.equal(cbRes.status, 302)
@@ -696,6 +773,7 @@ test("OIDC PKCE S256 login, /auth/ project KB coexistence, RBAC, replay protecti
             const sidCookie = cbCookies.find(c => c.startsWith("spec_sid="))
             assert.match(clearOidc, /Max-Age=0/)
             assert.ok(sidCookie)
+            assert.match(sidCookie, /Path=\/(?:;|$)/)
             const sidPair = sidCookie.split(";")[0]
 
             // Authenticated access to /auth/ KB, fleet /, and /api/projects
@@ -707,18 +785,18 @@ test("OIDC PKCE S256 login, /auth/ project KB coexistence, RBAC, replay protecti
             assert.equal(fleetRes.status, 200)
             const fleetHtml = await fleetRes.text()
             assert.match(fleetHtml, /auth: OIDC/)
-            assert.match(fleetHtml, /action="\/__auth\/logout"/)
+            assert.match(fleetHtml, /action="\/~auth\/logout"/)
 
             assert.equal((await fetch(`${specUrl}/api/projects`, { headers: { Cookie: sidPair } })).status, 200)
 
             // Replaying state/code fails with 400
             const replayRes = await fetch(
-              `${specUrl}/__auth/callback?code=code-owner&state=${encodeURIComponent(authLoc.searchParams.get("state"))}`,
+              `${specUrl}/~auth/callback?code=code-owner&state=${encodeURIComponent(authLoc.searchParams.get("state"))}`,
               { headers: { Cookie: oidcCookiePair }, redirect: "manual" }
             )
             assert.equal(replayRes.status, 400)
 
-            // Unauthorized member gets 403 and no spec_sid cookie
+            // Unauthorized member gets 403 and no spec_sid cookie (also verifies legacy /__auth/* compat)
             nextIdentity = {
               sub: "member-1",
               email: "member@example.com",
@@ -728,6 +806,7 @@ test("OIDC PKCE S256 login, /auth/ project KB coexistence, RBAC, replay protecti
             }
             const login2 = await fetch(`${specUrl}/__auth/login?return_to=/`, { redirect: "manual" })
             const authLoc2 = new URL(login2.headers.get("location"))
+            assert.equal(authLoc2.searchParams.get("redirect_uri"), `${specUrl}/~auth/callback`)
             const oidcCookie2 = login2.headers.getSetCookie().find(c => c.startsWith("spec_oidc=")).split(";")[0]
             codes.set("code-member", {
               codeChallenge: authLoc2.searchParams.get("code_challenge"),
@@ -742,13 +821,13 @@ test("OIDC PKCE S256 login, /auth/ project KB coexistence, RBAC, replay protecti
             assert.ok(!denyCb.headers.getSetCookie().some(c => c.startsWith("spec_sid=") && !c.includes("Max-Age=0")))
 
             // Cross-origin logout rejected; same-origin logout revokes session
-            const badLogout = await fetch(`${specUrl}/__auth/logout`, {
+            const badLogout = await fetch(`${specUrl}/~auth/logout`, {
               method: "POST",
               headers: { Cookie: sidPair, Origin: "https://evil.example" },
             })
             assert.equal(badLogout.status, 403)
 
-            const goodLogout = await fetch(`${specUrl}/__auth/logout`, {
+            const goodLogout = await fetch(`${specUrl}/~auth/logout`, {
               method: "POST",
               headers: { Cookie: sidPair, Origin: specUrl },
               redirect: "manual",
@@ -808,7 +887,7 @@ test("fleet console wires audit, design, and auth chips as labeled clickable bri
         const specProj = api.projects.find(p => p.slug === "spec")
         assert.equal(specProj.toolLinks.audit.href, "https://audit.example.test/spec/")
         assert.equal(specProj.toolLinks.design.href, "https://design.example.test/")
-        assert.equal(specProj.toolLinks.auth.href, "https://auth.example.test/apps")
+        assert.equal(specProj.toolLinks.auth.href, "https://auth.example.test/apps/spec")
 
         const customProj = api.projects.find(p => p.slug === "custom-app")
         assert.equal(customProj.toolLinks.audit.href, "https://audit.example.test/custom-app/")
@@ -822,7 +901,7 @@ test("fleet console wires audit, design, and auth chips as labeled clickable bri
         const html = await (await fetch(`${baseUrl}/`)).text()
         assert.match(html, /<a class="pill tool-link" data-tool-bridge="audit" href="https:\/\/audit\.example\.test\/spec\/" target="_blank" rel="noopener noreferrer" aria-label="Open audit dashboard for spec \(opens in new tab\)">audit <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
         assert.match(html, /<a class="pill tool-link" data-tool-bridge="design" href="https:\/\/design\.example\.test\/" target="_blank" rel="noopener noreferrer" aria-label="Open design system console for spec \(opens in new tab\)">design <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
-        assert.match(html, /<a class="pill tool-link" data-tool-bridge="auth" href="https:\/\/auth\.example\.test\/apps" target="_blank" rel="noopener noreferrer" aria-label="Open auth apps console for spec \(opens in new tab\)">auth <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
+        assert.match(html, /<a class="pill tool-link" data-tool-bridge="auth" href="https:\/\/auth\.example\.test\/apps\/spec" target="_blank" rel="noopener noreferrer" aria-label="Open auth settings for spec \(opens in new tab\)">auth <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
         assert.match(html, /href="https:\/\/tokens\.example\.test\/custom-app"/)
         assert.doesNotMatch(html, /javascript:alert/)
         assert.match(html, /<span class="pill">spec<\/span>/)
@@ -875,7 +954,7 @@ test("topbar collapses on multi-link routes, stays uncollapsed on single-link ro
         assert.match(html, /\.topbar__inner--collapsible\.is-open \.topbar__right/, `${route} missing open drawer CSS`)
       }
 
-      for (const route of ["/__auth/status", "/does-not-exist"]) {
+      for (const route of ["/~auth/status", "/__auth/status", "/does-not-exist"]) {
         const html = await (await fetch(`${baseUrl}${route}`)).text()
         const bodyHtml = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(html)?.[1] || ""
         assert.doesNotMatch(bodyHtml, /topbar__inner--collapsible/, `${route} should not collapse single-link topbar`)
@@ -898,6 +977,7 @@ test("all rendered pages expose skip-to-main-content as first interactive contro
         { path: "/spec/", status: 200 },
         { path: "/base", status: 200 },
         { path: "/setup", status: 200 },
+        { path: "/~auth/status", status: 200 },
         { path: "/__auth/status", status: 200 },
         { path: "/does-not-exist-route", status: 404 },
       ]

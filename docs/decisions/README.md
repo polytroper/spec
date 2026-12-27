@@ -15,3 +15,4 @@ One file per consequential choice. Supersede, don't rewrite.
 | [0009](0009-editable-standard-base-spec.md) | accepted | Add editable Standard Base Spec (`/base`, `/base.md`, `spec base`) and concise UI copy rule |
 | [0010](0010-per-page-tab-and-component-ui-specs.md) | accepted | Require per-page, per-tab, and complex component UI specs (`Purpose`, `Expected User Interactions`, `Decision Log`) |
 | [0011](0011-native-oidc-auth-and-cf-access-bypass.md) | accepted | Add native OIDC PKCE `S256` auth under `/__auth/*` with file-backed hashed sessions and CF Access bypass support |
+| [0012](0012-tilde-prefixed-in-project-tool-routes.md) | accepted | Standardize in-project tool routes on `/~<tool>` (`/~spec/`, `/~auth/*`, `/~design/`), keep `/__auth/*` compat, and `301`-redirect `/~/spec*` |

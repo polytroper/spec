@@ -245,9 +245,9 @@ test("sanitizeHttpUrl, resolveToolBaseUrls, and resolveProjectToolLinks handle o
   assert.equal(appLinks.audit.href, "https://audit.example.test/my-app/")
   assert.equal(appLinks.audit.source, "console")
   assert.match(appLinks.audit.ariaLabel, /audit/i)
-  assert.equal(appLinks.auth.href, "https://auth.example.test/apps")
-  assert.equal(appLinks.auth.source, "console")
-  assert.match(appLinks.auth.ariaLabel, /auth/i)
+    assert.equal(appLinks.auth.href, "https://auth.example.test/apps/my-app")
+    assert.equal(appLinks.auth.source, "console")
+    assert.match(appLinks.auth.ariaLabel, /auth/i)
 
   // Self slugs link to tool console root
   assert.equal(

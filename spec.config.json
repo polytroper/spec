@@ -1,7 +1,7 @@
 {
   "slug": "spec",
   "name": "spec",
-  "description": "Wiki-style knowledgebase for AI and human consumption with /spec/ dual-serving and personal tool auto-sync.",
+  "description": "Wiki-style knowledgebase for AI and human consumption with /~spec/ dual-serving and personal tool auto-sync.",
   "docsDir": "docs",
   "commentsFile": "tmp/kb_comments.jsonl",
   "ownership": "personal",

@@ -17,7 +17,7 @@ export const PERSONAL_TOOLS = {
     visibility: "public",
     defaultPersonal: true,
     defaultHackClub: true,
-    description: "Wiki-style KB, /spec/ dual-serving, comments inbox, and personal tool auto-sync.",
+    description: "Wiki-style KB, /~spec/ dual-serving, comments inbox, and personal tool auto-sync.",
   },
   audit: {
     id: "audit",
@@ -218,8 +218,8 @@ export function resolveProjectToolLinks(project, { toolBaseUrls = {}, knownSlugs
           href = `${base}/`
           ariaLabel = "Open auth control plane (opens in new tab)"
         } else {
-          href = `${base}/apps`
-          ariaLabel = `Open auth apps console for ${name} (opens in new tab)`
+          href = `${base}/apps/${encodeURIComponent(slug)}`
+          ariaLabel = `Open auth settings for ${name} (opens in new tab)`
         }
       }
       links[id] = { href, external: true, source: "console", ariaLabel }

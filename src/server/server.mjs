@@ -1,6 +1,8 @@
+import fs from "node:fs"
 import http from "node:http"
 import os from "node:os"
 import path from "node:path"
+import { pathToFileURL } from "node:url"
 import { MAX_BASE_SPEC_BYTES, loadBaseSpec, resetBaseSpec, saveBaseSpec } from "../core/base_spec.mjs"
 import { authorizeRequest, inspectCloudflareTunnelStatus, loadAuthConfigFromEnv } from "../core/cloudflare.mjs"
 import { loadProjectsRegistry, loadDevRoutesRegistry, loadToolkitLinks, normalizeProject } from "../core/config.mjs"
@@ -17,6 +19,7 @@ import { buildDocTree, readComments } from "../core/kb.mjs"
 import {
   AUTH_ROUTE_PREFIX,
   DEFAULT_SESSION_TTL_SEC,
+  LEGACY_AUTH_ROUTE_PREFIX,
   OIDC_COOKIE,
   SESSION_COOKIE,
   buildLoginRedirect,
@@ -53,9 +56,18 @@ function wantsHtml(req) {
 function wantsBrowserLoginRedirect(req, pathname, method) {
   if (method !== "GET" && method !== "HEAD") return false
   if (!wantsHtml(req)) return false
+  if (
+    pathname === AUTH_ROUTE_PREFIX ||
+    pathname.startsWith(`${AUTH_ROUTE_PREFIX}/`) ||
+    pathname === LEGACY_AUTH_ROUTE_PREFIX ||
+    pathname.startsWith(`${LEGACY_AUTH_ROUTE_PREFIX}/`)
+  ) {
+    return false
+  }
   if (pathname.startsWith("/api/") || pathname === "/base.md" || pathname === "/base/raw") return false
   if (pathname === "/setup/discover" || pathname === "/setup/inspect" || pathname === "/setup/onboard") return false
-  if (/^\/[^/]+\/(?:index\.json|llms\.txt|comments(?:\.json)?|base\.md|base\/raw|raw\/|asset\/)/i.test(pathname)) {
+  if (/^\/~design\/api(?:\/|$)/i.test(pathname)) return false
+  if (/^\/(?:~spec|[^/]+)\/(?:index\.json|llms\.txt|comments(?:\.json)?|base\.md|base\/raw|raw\/|asset\/)/i.test(pathname)) {
     return false
   }
   return true
@@ -123,15 +135,39 @@ export function createSpecServer({
 
   let activeProjects = loadActiveProjects()
   const handlerCache = new Map()
+  const designAdapterPath = path.join(selfRoot, "vendor/design/adapters/node.mjs")
+  const hasDesignAdapter = fs.existsSync(designAdapterPath)
+  let designMwPromise = null
 
-  const getHandler = (project, basePath) => {
-    const key = `${project.slug}:${basePath}:${project.repoRoot}`
+  const getDesignMiddleware = () => {
+    if (!hasDesignAdapter) return Promise.resolve(null)
+    if (!designMwPromise) {
+      designMwPromise = import(pathToFileURL(designAdapterPath).href)
+        .then(mod => {
+          if (typeof mod.createDesignMiddleware !== "function") return null
+          return mod.createDesignMiddleware({
+            rootDir: selfRoot,
+            designRoot: path.join(selfRoot, "vendor/design"),
+            basePath: "/~design",
+            compatLegacyTilde: false,
+            mountRootPalette: false,
+            requireAuth: false,
+          })
+        })
+        .catch(() => null)
+    }
+    return designMwPromise
+  }
+
+  const getHandler = (project, basePath, { centralMode = true, appHref = "/" } = {}) => {
+    const key = `${project.slug}:${basePath}:${project.repoRoot}:${centralMode ? "c" : "e"}:${appHref}`
     let h = handlerCache.get(key)
     if (!h) {
       h = createProjectSpecHandler({
         project,
         basePath,
-        centralMode: true,
+        centralMode,
+        appHref,
         theme,
         authActive,
         baseSpecFile,
@@ -223,8 +259,28 @@ export function createSpecServer({
       return
     }
 
-    // Built-in OIDC routes under /__auth/* (never collides with /auth/ project KB).
-    if (pathname === `${AUTH_ROUTE_PREFIX}/login`) {
+    // Built-in OIDC routes under /~auth/* (legacy /__auth/* preserved; never collides with /auth/ project KB).
+    const isLegacyAuthRoute =
+      pathname === LEGACY_AUTH_ROUTE_PREFIX || pathname.startsWith(`${LEGACY_AUTH_ROUTE_PREFIX}/`)
+    const isAuthRoute =
+      isLegacyAuthRoute ||
+      pathname === AUTH_ROUTE_PREFIX ||
+      pathname.startsWith(`${AUTH_ROUTE_PREFIX}/`)
+    const activeAuthPrefix = isLegacyAuthRoute ? LEGACY_AUTH_ROUTE_PREFIX : AUTH_ROUTE_PREFIX
+    const authSub = isAuthRoute ? pathname.slice(activeAuthPrefix.length) : null
+
+    if (authSub === "") {
+      if (method !== "GET" && method !== "HEAD") {
+        setSecurityHeaders(res, { authActive })
+        res.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" })
+        res.end("Method Not Allowed\n")
+        return
+      }
+      sendRedirect(res, `${activeAuthPrefix}/status`, { status: 302, authActive })
+      return
+    }
+
+    if (authSub === "/login") {
       if (method !== "GET" && method !== "HEAD") {
         setSecurityHeaders(res, { authActive })
         res.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" })
@@ -251,7 +307,7 @@ export function createSpecServer({
       return
     }
 
-    if (pathname === `${AUTH_ROUTE_PREFIX}/callback`) {
+    if (authSub === "/callback") {
       if (method !== "GET") {
         setSecurityHeaders(res, { authActive })
         res.writeHead(405, { Allow: "GET", "Content-Type": "text/plain; charset=utf-8" })
@@ -269,12 +325,24 @@ export function createSpecServer({
         return
       }
       const secure = isRequestSecure(req, authConfig)
-      const clearOidcCookie = formatCookie(OIDC_COOKIE, "", {
-        path: AUTH_ROUTE_PREFIX,
-        maxAge: 0,
-        secure,
-        sameSite: "Lax",
-      })
+      const clearOidcCookies = [
+        formatCookie(OIDC_COOKIE, "", {
+          path: "/",
+          maxAge: 0,
+          secure,
+          sameSite: "Lax",
+        }),
+        ...(isLegacyAuthRoute
+          ? [
+              formatCookie(OIDC_COOKIE, "", {
+                path: LEGACY_AUTH_ROUTE_PREFIX,
+                maxAge: 0,
+                secure,
+                sameSite: "Lax",
+              }),
+            ]
+          : []),
+      ]
       const result = await handleOidcCallback({
         store: oidcStore,
         authConfig,
@@ -298,7 +366,7 @@ export function createSpecServer({
           "Content-Type": "text/html; charset=utf-8",
           "Content-Length": buf.length,
           "Cache-Control": "no-store",
-          "Set-Cookie": clearOidcCookie,
+          "Set-Cookie": clearOidcCookies,
         })
         res.end(buf)
         return
@@ -311,13 +379,13 @@ export function createSpecServer({
       })
       sendRedirect(res, result.returnTo || "/", {
         status: 302,
-        cookies: [clearOidcCookie, sessionCookie],
+        cookies: [...clearOidcCookies, sessionCookie],
         authActive,
       })
       return
     }
 
-    if (pathname === `${AUTH_ROUTE_PREFIX}/logout`) {
+    if (authSub === "/logout") {
       if (method !== "POST") {
         setSecurityHeaders(res, { authActive })
         res.writeHead(405, { Allow: "POST", "Content-Type": "text/plain; charset=utf-8" })
@@ -339,7 +407,7 @@ export function createSpecServer({
         sameSite: "Lax",
       })
       if (wantsHtml(req)) {
-        sendRedirect(res, `${AUTH_ROUTE_PREFIX}/status?signed_out=1`, {
+        sendRedirect(res, `${activeAuthPrefix}/status?signed_out=1`, {
           status: 303,
           cookies: [clearSessionCookie],
           authActive,
@@ -358,7 +426,7 @@ export function createSpecServer({
       return
     }
 
-    if (pathname === `${AUTH_ROUTE_PREFIX}/status`) {
+    if (authSub === "/status") {
       if (method !== "GET" && method !== "HEAD") {
         setSecurityHeaders(res, { authActive })
         res.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" })
@@ -462,14 +530,49 @@ export function createSpecServer({
       return
     }
 
-    // Redirect legacy /~/spec (and /%7E/spec/) URLs permanently to /spec/
+    // Redirect legacy /~/spec (and /%7E/spec/) URLs permanently to /~spec/
     if (pathname === "/~/spec" || pathname.startsWith("/~/spec/")) {
       const rest = pathname === "/~/spec" ? "/" : pathname.slice("/~/spec".length)
       const qs = urlObj.search || ""
-      setSecurityHeaders(res, { authActive })
-      res.writeHead(301, { Location: `/spec${rest}${qs}` })
-      res.end()
+      sendRedirect(res, `/~spec${rest}${qs}`, { status: 301, authActive })
       return
+    }
+
+    // Redirect legacy /~/design (and /%7E/design/) URLs permanently to /~design/
+    if (hasDesignAdapter && (pathname === "/~/design" || pathname.startsWith("/~/design/"))) {
+      const rest = pathname === "/~/design" ? "/" : pathname.slice("/~/design".length)
+      const qs = urlObj.search || ""
+      sendRedirect(res, `/~design${rest}${qs}`, { status: 301, authActive })
+      return
+    }
+
+    // Embedded self KB at /~spec and /~spec/* (identical to every other app's /~spec/)
+    if (pathname === "/~spec" || pathname.startsWith("/~spec/")) {
+      const activeSelf = activeProjects.find(p => p.slug === "spec") || selfProject
+      const devPreviews = loadDevRoutesRegistry(devRoutesFile).get(activeSelf.slug) || []
+      await getHandler(activeSelf, "/~spec", { centralMode: false, appHref: "/" })(req, res, {
+        subPath: pathname === "/~spec" ? "" : pathname.slice("/~spec".length),
+        auth,
+        devPreviews,
+      })
+      return
+    }
+
+    // Optional embedded design playground at /~design and /~design/*
+    if (hasDesignAdapter && (pathname === "/~design" || pathname.startsWith("/~design/"))) {
+      if (pathname.startsWith("/~design/api/") && method === "POST" && authActive && auth.role && auth.role !== "owner") {
+        sendJson(res, 403, { error: "Owner permissions required" }, { authActive })
+        return
+      }
+      const designMw = await getDesignMiddleware()
+      if (designMw) {
+        if (authActive) res.setHeader("Vary", "Authorization, Cookie, Cf-Access-Jwt-Assertion")
+        if (/^\/%7e/i.test(req.url || "")) {
+          req.url = req.url.replace(/^\/%7e/i, "/~")
+        }
+        const handled = await Promise.resolve(designMw(req, res, () => false))
+        if (handled !== false) return
+      }
     }
 
     // Standard Base Spec view, raw markdown, and editor API
@@ -801,12 +904,12 @@ export function createSpecServer({
 
 export function createDevSpecServer({
   rootDir = process.cwd(),
-  basePath = "/spec",
+  basePath = "/~spec",
   baseSpecFile = resolveBaseSpecFile(),
   theme = loadTheme(),
 } = {}) {
   const absRoot = path.resolve(rootDir)
-  const bp = String(basePath || "/spec").replace(/\/+$/, "")
+  const bp = String(basePath || "/~spec").replace(/\/+$/, "")
   const project = normalizeProject({ repoRoot: absRoot }, { defaultRoot: absRoot })
   const handler = createProjectSpecHandler({
     project,
@@ -819,12 +922,22 @@ export function createDevSpecServer({
   })
 
   return http.createServer(async (req, res) => {
-    const rawPathOnly = (req.url || "/").split("?")[0]
+    const rawUrl = req.url || "/"
+    const qIdx = rawUrl.indexOf("?")
+    const rawPathOnly = qIdx >= 0 ? rawUrl.slice(0, qIdx) : rawUrl
+    const qs = qIdx >= 0 ? rawUrl.slice(qIdx) : ""
     if (/%(?:2e|2f|5c)/i.test(rawPathOnly) || rawPathOnly.includes("..") || rawPathOnly.includes("/.")) {
       sendText(res, 403, "Forbidden\n")
       return
     }
     const pathname = normalizeEncodedTilde(rawPathOnly)
+    if (bp !== "/~/spec" && (pathname === "/~/spec" || pathname.startsWith("/~/spec/"))) {
+      const rest = pathname === "/~/spec" ? "/" : pathname.slice("/~/spec".length)
+      setSecurityHeaders(res)
+      res.writeHead(301, { Location: `${bp}${rest}${qs}` })
+      res.end()
+      return
+    }
     if (pathname === "/health") {
       sendJson(res, 200, { ok: true, mode: "dev", slug: project.slug, basePath: `${bp}/` })
       return

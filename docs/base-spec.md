@@ -20,7 +20,7 @@ Shared baseline inherited by every `spec`-enabled project. Read alongside the pr
 ## Architecture & Security
 
 1. **Fail-closed auth:** Use `polytroper/auth` (`vendor/auth`) / Cloudflare Access JWT verification for personal web apps. Never trust raw identity headers; enforce same-origin checks on mutations.
-2. **Portable dev-server contract:** Honor `PORT` and `HOST`, serve cleanly from `/` with `/spec/` mounted in dev, and respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto`.
+2. **Portable dev-server contract:** Honor `PORT` and `HOST`, serve cleanly from `/` with `/~spec/` mounted in dev, and respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto`.
 3. **Zero-drift documentation:** Update docs and ADRs in the same change as consequential behavior or architecture changes. Check `tmp/kb_comments.jsonl` before modifying a subsystem.
 
 ## Conventions

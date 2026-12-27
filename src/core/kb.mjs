@@ -530,7 +530,7 @@ export function renderKbDocument(project, docPath, { basePath = "" } = {}) {
   }
 }
 
-export function buildKbIndex(project, { basePath = "/spec", centralMode = false } = {}) {
+export function buildKbIndex(project, { basePath = "/~spec", centralMode = false } = {}) {
   const bp = normalizeBasePath(basePath)
   const tree = buildDocTree(project)
   const openComments = readComments(project, { status: "open" })
@@ -572,7 +572,7 @@ export function buildKbIndex(project, { basePath = "/spec", centralMode = false 
   }
 }
 
-export function renderLlmsTxt(project, { basePath = "/spec", centralMode = false } = {}) {
+export function renderLlmsTxt(project, { basePath = "/~spec", centralMode = false } = {}) {
   const idx = buildKbIndex(project, { basePath, centralMode })
   const lines = [
     `# ${project.name}`,

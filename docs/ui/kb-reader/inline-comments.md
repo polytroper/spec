@@ -2,7 +2,7 @@
 
 # Inline Comments Rail & Composer
 
-- **Route / Surface:** Sticky right rail inside `/<slug>/*` and `/spec/*`
+- **Route / Surface:** Sticky right rail inside `/<slug>/*` and `/~spec/*`
 - **Kind:** component
 
 ## Purpose
@@ -23,3 +23,4 @@ Turn every rendered doc into an actionable review inbox backed directly by `tmp/
 - **2026-12-26:** Store comments in append-friendly `tmp/kb_comments.jsonl` compatible with `manimator` and `audit` instead of introducing a database ([ADR-0003](../../decisions/0003-jsonl-comments-and-ai-endpoints.md)).
 - **2026-12-26:** Add debounced `selectionchange` handling so touch devices can create inline comments just like desktop browsers.
 - **2026-12-26:** Shorten rail hint copy to `"Select text to comment."` to keep the rail sleek and quiet ([ADR-0009](../../decisions/0009-editable-standard-base-spec.md)).
+- **2026-12-27:** Canonicalize embedded comment endpoints under `/~spec/comments*` while keeping central `/<slug>/comments*` unchanged ([ADR-0012](../../decisions/0012-tilde-prefixed-in-project-tool-routes.md)).
