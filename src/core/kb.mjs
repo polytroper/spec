@@ -3,7 +3,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { atomicWriteFile, safeReadJson, safeReadText } from "./env.mjs"
 import { gitLastCommit } from "./git.mjs"
-import { escapeAttr, escapeHtml, extractTitle, renderMarkdownWithMeta } from "./markdown.mjs"
+import { escapeAttr, escapeHtml, extractTitle, renderMarkdownWithMeta, stripCodeFromMarkdown } from "./markdown.mjs"
 
 export const IMAGE_TYPES = {
   ".png": "image/png",
@@ -30,11 +30,69 @@ function normalizeBasePath(basePath) {
   return s === "/" ? "" : s
 }
 
+const LABEL_SPECIAL_WORDS = {
+  ai: "AI",
+  api: "API",
+  adr: "ADR",
+  adrs: "ADRs",
+  cf: "CF",
+  ci: "CI",
+  cli: "CLI",
+  cose: "COSE",
+  css: "CSS",
+  dns: "DNS",
+  dom: "DOM",
+  html: "HTML",
+  http: "HTTP",
+  https: "HTTPS",
+  id: "ID",
+  json: "JSON",
+  jsonl: "JSONL",
+  jwt: "JWT",
+  kb: "KB",
+  mcp: "MCP",
+  oauth: "OAuth",
+  oidc: "OIDC",
+  pkce: "PKCE",
+  png: "PNG",
+  pr: "PR",
+  rbac: "RBAC",
+  sqlite: "SQLite",
+  ssh: "SSH",
+  sso: "SSO",
+  svg: "SVG",
+  t3: "T3",
+  tls: "TLS",
+  ui: "UI",
+  url: "URL",
+  ux: "UX",
+  vps: "VPS",
+  wcag: "WCAG",
+  webauthn: "WebAuthn",
+  xss: "XSS",
+}
+
+export function formatNavLabel(raw) {
+  const cleaned = String(raw || "")
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+  if (!cleaned) return ""
+  const words = cleaned.split(" ").map((word, idx) => {
+    const lower = word.toLowerCase()
+    if (Object.hasOwn(LABEL_SPECIAL_WORDS, lower)) return LABEL_SPECIAL_WORDS[lower]
+    return idx === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower
+  })
+  return words.join(" ").replace(/\bUI UX\b/g, "UI/UX")
+}
+
 export function formatDocLabel(p) {
-  return path
-    .basename(p, ".md")
-    .replace(/^(\d+)-/, "$1 · ")
-    .replace(/-/g, " ")
+  const base = path.basename(String(p || ""), ".md")
+  const numbered = /^(\d+)[-_](.+)$/.exec(base)
+  if (numbered) {
+    return `${numbered[1]} · ${formatNavLabel(numbered[2])}`
+  }
+  return formatNavLabel(base)
 }
 
 export function docHref(basePath, docPath) {
@@ -331,7 +389,7 @@ export function buildBreadcrumbs(docsRoot, docPath, basePath) {
 }
 
 export function parseSourcesComment(markdown) {
-  const m = String(markdown || "").match(/<!--\s*sources:\s*(.+?)\s*-->/ms)
+  const m = stripCodeFromMarkdown(markdown).match(/<!--\s*sources:\s*(.+?)\s*-->/ms)
   if (!m) return null
   return m[1].split(",").map(s => s.trim()).filter(Boolean)
 }

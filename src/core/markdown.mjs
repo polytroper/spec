@@ -39,8 +39,132 @@ export function slugifyHeading(text, seen = null) {
   return count === 0 ? base : `${base}-${count}`
 }
 
-function stripHtmlComments(md) {
-  return String(md || "").replace(/<!--[\s\S]*?-->/g, "")
+function findClosingBackticks(text, start, tickLen) {
+  let pos = start
+  while (pos < text.length) {
+    const ch = text[pos]
+    if (ch === "\n") {
+      let ws = pos + 1
+      while (ws < text.length && (text[ws] === " " || text[ws] === "\t")) ws++
+      if (ws < text.length && text[ws] === "\n") return -1
+      pos++
+      continue
+    }
+    if (ch === "`") {
+      let end = pos
+      while (end < text.length && text[end] === "`") end++
+      if (end - pos === tickLen) return pos
+      pos = end
+      continue
+    }
+    pos++
+  }
+  return -1
+}
+
+function matchFenceOpen(line) {
+  const m = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+  if (!m) return null
+  if (m[1][0] === "`" && m[2].includes("`")) return null
+  return m
+}
+
+function scanMarkdownCodeAware(md, { stripComments = false, stripCode = false } = {}) {
+  const text = String(md || "").replace(/\r\n?/g, "\n")
+  const len = text.length
+  let out = ""
+  let i = 0
+
+  while (i < len) {
+    // At line start, detect fenced code blocks (including inside blockquotes).
+    if (i === 0 || text[i - 1] === "\n") {
+      const nl = text.indexOf("\n", i)
+      const lineEnd = nl === -1 ? len : nl
+      const line = text.slice(i, lineEnd)
+      const fence = /^((?:[ ]{0,3}>[ ]?)*)[ ]{0,3}(`{3,}|~{3,})([^\n]*)$/.exec(line)
+      if (fence && !(fence[2][0] === "`" && fence[3].includes("`"))) {
+        const bqDepth = (fence[1].match(/>/g) || []).length
+        const markerChar = fence[2][0]
+        const markerLen = fence[2].length
+        const closeRe = new RegExp(`^[ ]{0,3}${markerChar}{${markerLen},}[ \\t]*$`)
+        const nextAfterOpen = nl === -1 ? len : nl + 1
+        if (!stripCode) {
+          out += text.slice(i, nextAfterOpen)
+        } else {
+          out += "\n"
+        }
+        i = nextAfterOpen
+        while (i < len) {
+          const innerNl = text.indexOf("\n", i)
+          const innerEnd = innerNl === -1 ? len : innerNl
+          const innerLine = text.slice(i, innerEnd)
+          let rest = innerLine
+          let inBq = true
+          for (let d = 0; d < bqDepth; d++) {
+            const bq = /^[ ]{0,3}>[ ]?/.exec(rest)
+            if (!bq) {
+              inBq = false
+              break
+            }
+            rest = rest.slice(bq[0].length)
+          }
+          if (!inBq) break
+          const nextIdx = innerNl === -1 ? len : innerNl + 1
+          if (!stripCode) out += text.slice(i, nextIdx)
+          i = nextIdx
+          if (closeRe.test(rest)) break
+        }
+        continue
+      }
+    }
+
+    // Outside code: handle real HTML comments before backticks so backticks inside
+    // comments (e.g. <!-- note `x` -->) do not open fake code spans.
+    if (text.startsWith("<!--", i)) {
+      const closeIdx = text.indexOf("-->", i + 4)
+      if (closeIdx !== -1) {
+        if (!stripComments) out += text.slice(i, closeIdx + 3)
+        i = closeIdx + 3
+        continue
+      }
+      out += "<!--"
+      i += 4
+      continue
+    }
+
+    // Inline code spans (exact-length backtick run matching).
+    if (text[i] === "`") {
+      let end = i
+      while (end < len && text[end] === "`") end++
+      const tickLen = end - i
+      const closeIdx = findClosingBackticks(text, end, tickLen)
+      if (closeIdx !== -1) {
+        if (!stripCode) {
+          out += text.slice(i, closeIdx + tickLen)
+        } else {
+          out += " "
+        }
+        i = closeIdx + tickLen
+        continue
+      }
+      out += text.slice(i, end)
+      i = end
+      continue
+    }
+
+    out += text[i]
+    i++
+  }
+
+  return out
+}
+
+export function stripHtmlComments(md) {
+  return scanMarkdownCodeAware(md, { stripComments: true, stripCode: false })
+}
+
+export function stripCodeFromMarkdown(md) {
+  return scanMarkdownCodeAware(md, { stripComments: false, stripCode: true })
 }
 
 function renderInline(raw) {
@@ -52,14 +176,31 @@ function renderInline(raw) {
     return token
   }
 
-  // Code spans (multi-backtick aware)
-  text = text.replace(/(`+)([\s\S]*?)\1/g, (_, ticks, code) => {
-    let inner = code
-    if (inner.length >= 2 && inner.startsWith(" ") && inner.endsWith(" ") && /\S/.test(inner)) {
-      inner = inner.slice(1, -1)
+  // Code spans (multi-backtick aware, exact-length matching)
+  let codeOut = ""
+  for (let i = 0; i < text.length; ) {
+    if (text[i] === "`") {
+      let end = i
+      while (end < text.length && text[end] === "`") end++
+      const tickLen = end - i
+      const closeIdx = findClosingBackticks(text, end, tickLen)
+      if (closeIdx !== -1) {
+        let inner = text.slice(end, closeIdx)
+        if (inner.length >= 2 && inner.startsWith(" ") && inner.endsWith(" ") && /\S/.test(inner)) {
+          inner = inner.slice(1, -1)
+        }
+        codeOut += hold(`<code>${escapeHtml(inner)}</code>`)
+        i = closeIdx + tickLen
+        continue
+      }
+      codeOut += text.slice(i, end)
+      i = end
+      continue
     }
-    return hold(`<code>${escapeHtml(inner)}</code>`)
-  })
+    codeOut += text[i]
+    i++
+  }
+  text = codeOut
 
   // Images ![alt](src "title")
   text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (_, alt, src, title) => {
@@ -250,7 +391,7 @@ function parseListBlock(lines, startIdx) {
 function isBlockStart(lines, i) {
   const line = lines[i]
   if (!line.trim()) return true
-  if (/^\s{0,3}(`{3,}|~{3,})/.test(line)) return true
+  if (matchFenceOpen(line)) return true
   if (/^\s{0,3}#{1,6}\s+/.test(line)) return true
   if (/^\s{0,3}(?:---+|\*\*\*+|___+)\s*$/.test(line)) return true
   if (/^\s{0,3}>\s?/.test(line)) return true
@@ -276,7 +417,7 @@ export function renderMarkdownWithMeta(markdown, { allowMultipleH1 = false } = {
     }
 
     // Fenced code block
-    const fence = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    const fence = matchFenceOpen(line)
     if (fence) {
       const markerChar = fence[1][0]
       const markerLen = fence[1].length

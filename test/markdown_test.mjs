@@ -58,3 +58,52 @@ test("renderMarkdown handles nested lists and blockquotes", () => {
   assert.match(html, /<blockquote><p>Quoted <strong>text<\/strong><\/p><\/blockquote>/)
   assert.match(html, /<ul><li>Parent<ul><li>Child<ol><li>Grandchild<\/li><\/ol><\/li><\/ul><\/li><\/ul>/)
 })
+
+test("renderMarkdown preserves HTML comments inside code spans and fences while stripping real comments", () => {
+  const md = [
+    "<!-- sources: src/a.mjs -->",
+    "",
+    "# Title",
+    "",
+    "UI Guides — screen-level guides with `<!-- sources: ... -->` traceability.",
+    "",
+    "Nested ticks: `` `<!-- sources: ... -->` ``",
+    "",
+    "```html",
+    "<!-- keep in backtick fence -->",
+    "```",
+    "",
+    "~~~html",
+    "<!-- keep in tilde fence -->",
+    "~~~",
+    "",
+    "> ```html",
+    "> <!-- keep in blockquoted fence -->",
+    "> ```",
+    "",
+    "```<!-- x -->```",
+    "",
+    "Before `a` <!-- drop --> `b` after.",
+    "",
+    "<!-- multiline",
+    "comment with `backticks`",
+    "-->",
+    "",
+    "Stray ` backtick before <!-- drop stray --> end.",
+    "",
+  ].join("\n")
+
+  const html = renderMarkdown(md)
+  assert.match(html, /<code>&lt;!-- sources: \.\.\. --&gt;<\/code>/)
+  assert.doesNotMatch(html, /<code><\/code>/)
+  assert.match(html, /<code>`&lt;!-- sources: \.\.\. --&gt;`<\/code>/)
+  assert.match(html, /<pre><code class="language-html">&lt;!-- keep in backtick fence --&gt;<\/code><\/pre>/)
+  assert.match(html, /<pre><code class="language-html">&lt;!-- keep in tilde fence --&gt;<\/code><\/pre>/)
+  assert.match(html, /<blockquote><pre><code class="language-html">&lt;!-- keep in blockquoted fence --&gt;<\/code><\/pre><\/blockquote>/)
+  assert.match(html, /<p><code>&lt;!-- x --&gt;<\/code><\/p>/)
+  assert.match(html, /Before <code>a<\/code>  <code>b<\/code> after\./)
+  assert.doesNotMatch(html, /sources: src\/a\.mjs/)
+  assert.doesNotMatch(html, /drop/)
+  assert.doesNotMatch(html, /multiline/)
+  assert.match(html, /Stray ` backtick before  end\./)
+})

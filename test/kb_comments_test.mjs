@@ -156,3 +156,35 @@ test("JSONL comment CRUD, index.json, llms.txt, and checkKb", () => {
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("parseSourcesComment ignores HTML comment tokens inside code spans and fences", () => {
+  const dir = makeFixtureRepo()
+  try {
+    const project = normalizeProject({ slug: "demo", repoRoot: dir })
+    fs.writeFileSync(
+      path.join(dir, "docs/prose-only.md"),
+      "# Prose Only\n\nGuides use `<!-- sources: ... -->` traceability.\n\n```md\n<!-- sources: missing/file.js -->\n```\n"
+    )
+    const proseDoc = renderKbDocument(project, "prose-only.md", { basePath: "/spec" })
+    assert.ok(proseDoc)
+    assert.match(proseDoc.html, /<code>&lt;!-- sources: \.\.\. --&gt;<\/code>/)
+    assert.doesNotMatch(proseDoc.html, /<code><\/code>/)
+    assert.deepEqual(proseDoc.sources, [])
+    assert.doesNotMatch(proseDoc.html, /Sources — last changed/)
+
+    fs.writeFileSync(
+      path.join(dir, "docs/header-and-prose.md"),
+      "<!-- sources: src/app.js -->\n\n# Header And Prose\n\nDeclare `<!-- sources: ... -->` at the top.\n"
+    )
+    const bothDoc = renderKbDocument(project, "header-and-prose.md", { basePath: "/spec" })
+    assert.ok(bothDoc)
+    assert.match(bothDoc.html, /<code>&lt;!-- sources: \.\.\. --&gt;<\/code>/)
+    assert.deepEqual(
+      bothDoc.sources.map(s => s.file),
+      ["src/app.js"]
+    )
+    assert.match(bothDoc.html, /Sources — last changed/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
