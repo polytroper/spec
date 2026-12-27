@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import { MAX_BASE_SPEC_BYTES, loadBaseSpec, resetBaseSpec, saveBaseSpec } from "../core/base_spec.mjs"
 import { authorizeRequest, inspectCloudflareTunnelStatus, loadAuthConfigFromEnv } from "../core/cloudflare.mjs"
-import { loadProjectsRegistry, loadDevRoutesRegistry, normalizeProject } from "../core/config.mjs"
+import { loadProjectsRegistry, loadDevRoutesRegistry, loadToolkitLinks, normalizeProject } from "../core/config.mjs"
 import {
   SPEC_ROOT,
   resolveAuditRegistryFile,
@@ -83,11 +83,13 @@ export function createSpecServer({
   scanDirs = resolveScanDirs(),
   authConfig = loadAuthConfigFromEnv(),
   toolUrls = null,
+  toolkitLinks = null,
   selfRoot = SPEC_ROOT,
   theme = loadTheme(selfRoot),
 } = {}) {
   const startedAtMs = Date.now()
   const toolBaseUrls = resolveToolBaseUrls({ env: process.env, authConfig, toolUrls })
+  const resolvedToolkitLinks = loadToolkitLinks(toolkitLinks, { selfUrl: authConfig?.publicUrl || "" })
   const oidcEnabled = Boolean(authConfig?.oidcClientId && authConfig?.authUrl)
   const authActive = Boolean(
     oidcEnabled ||
@@ -134,6 +136,7 @@ export function createSpecServer({
         authActive,
         baseSpecFile,
         specRoot: selfRoot,
+        toolkitLinks: resolvedToolkitLinks,
       })
       handlerCache.set(key, h)
     }
@@ -232,7 +235,7 @@ export function createSpecServer({
         sendText(
           res,
           404,
-          renderNotFoundHtml({ message: "OIDC sign-in is not configured.", backHref: "/", theme }),
+          renderNotFoundHtml({ message: "OIDC sign-in is not configured.", backHref: "/", toolkitLinks: resolvedToolkitLinks, theme }),
           "text/html; charset=utf-8",
           { headOnly, authActive }
         )
@@ -259,7 +262,7 @@ export function createSpecServer({
         sendText(
           res,
           404,
-          renderNotFoundHtml({ message: "OIDC sign-in is not configured.", backHref: "/", theme }),
+          renderNotFoundHtml({ message: "OIDC sign-in is not configured.", backHref: "/", toolkitLinks: resolvedToolkitLinks, theme }),
           "text/html; charset=utf-8",
           { authActive }
         )
@@ -287,6 +290,7 @@ export function createSpecServer({
           statusKind: "error",
           actionHref: `${AUTH_ROUTE_PREFIX}/login`,
           actionLabel: "Try again",
+          toolkitLinks: resolvedToolkitLinks,
           theme,
         })
         const buf = Buffer.from(html, "utf8")
@@ -392,6 +396,7 @@ export function createSpecServer({
             showSignOut: statusAuth.mode === "oidc",
             actionHref: "/",
             actionLabel: "Open console",
+            toolkitLinks: resolvedToolkitLinks,
             theme,
           })
         : statusAuth.mode === "tunnel-open"
@@ -402,6 +407,7 @@ export function createSpecServer({
               authenticated: false,
               actionHref: "/",
               actionLabel: "Open console",
+              toolkitLinks: resolvedToolkitLinks,
               theme,
             })
           : renderAuthStatusHtml({
@@ -411,6 +417,7 @@ export function createSpecServer({
               authenticated: false,
               actionHref: oidcEnabled ? `${AUTH_ROUTE_PREFIX}/login` : "/",
               actionLabel: oidcEnabled ? "Sign in" : "Return home",
+              toolkitLinks: resolvedToolkitLinks,
               theme,
             })
       sendText(res, 200, html, "text/html; charset=utf-8", { headOnly, authActive })
@@ -439,6 +446,7 @@ export function createSpecServer({
             statusKind: "error",
             actionHref: `${AUTH_ROUTE_PREFIX}/status`,
             actionLabel: "Account status",
+            toolkitLinks: resolvedToolkitLinks,
             theme,
           }),
           "text/html; charset=utf-8",
@@ -489,7 +497,7 @@ export function createSpecServer({
       sendText(
         res,
         200,
-        renderBaseSpecHtml({ baseSpec, theme, auth }),
+        renderBaseSpecHtml({ baseSpec, theme, auth, toolkitLinks: resolvedToolkitLinks }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )
@@ -612,7 +620,7 @@ export function createSpecServer({
       sendText(
         res,
         200,
-        renderSetupHtml({ scanDirs, toolsCatalog: listToolsCatalog(), theme, auth }),
+        renderSetupHtml({ scanDirs, toolsCatalog: listToolsCatalog(), theme, auth, toolkitLinks: resolvedToolkitLinks }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )
@@ -753,7 +761,7 @@ export function createSpecServer({
       sendText(
         res,
         200,
-        renderFleetHtml({ projects: summaries, theme, cfStatus, auth }),
+        renderFleetHtml({ projects: summaries, theme, cfStatus, auth, toolkitLinks: resolvedToolkitLinks }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )
@@ -784,7 +792,7 @@ export function createSpecServer({
     sendText(
       res,
       404,
-      renderNotFoundHtml({ message: "The requested page was not found.", backHref: "/", theme }),
+      renderNotFoundHtml({ message: "The requested page was not found.", backHref: "/", toolkitLinks: resolvedToolkitLinks, theme }),
       "text/html; charset=utf-8",
       { headOnly, authActive }
     )

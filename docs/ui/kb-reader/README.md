@@ -14,7 +14,7 @@ Provide a calm, book-like 3-column reading environment for markdown documentatio
 - Filter the sticky left document tree live with `#kb-nav-filter`; matching entries automatically expand parent `<details>` folders and groups while hiding non-matching ones, and clearing the filter restores the default open/closed state. Secondary sidebar groups (`Interface guides`, extra doc sections, and `Decisions`) start collapsed by default unless viewing a document inside them.
 - In embedded `/spec/` mode, click the topbar or sidebar `◆ <project>` brand link to return to the host app (`appHref`, defaulting to `/`), while the `· spec` breadcrumb, `KB` breadcrumb, and `README` link stay pointed at `/spec/`. Central mode keeps `spec / <slug>` linked to `/` and the sidebar brand linked to `/<slug>/`.
 - Navigate across overview docs, nested `docs/ui/` specs, extra doc directories, and `decisions/` ADRs; relative `.md` links rewrite inside the viewer.
-- Follow breadcrumbs on nested pages, open **Base spec** in the topbar, and jump to AI endpoints (`raw markdown`, `index.json`, `llms.txt`, `comments.json`) from the single AI endpoints bar without duplicating them in the topbar.
+- Follow breadcrumbs on nested pages, open **Base spec** in the topbar, and expand **Developer & AI endpoints** below the article to jump to `raw markdown`, `index.json`, `llms.txt`, and `comments.json`.
 - Read normalized Sentence-case navigation labels (preserving technical acronyms like `UI/UX`, `KB`, `OIDC`, `CF`, and `JSONL`) across Docs, Interface guides, extra sections, Decisions, and breadcrumbs.
 - Inspect captioned `<figure>` screenshots (missing files show labelled pending placeholders) and git `Sources — last changed` freshness footers at the bottom of each guide.
 - Use the sticky right [Inline Comments Rail & Composer](inline-comments.md) to review or leave inline notes.
@@ -33,6 +33,7 @@ Provide a calm, book-like 3-column reading environment for markdown documentatio
 - **2026-12-27:** Preserve HTML comment tokens inside inline code spans and fenced code blocks when stripping comments and scanning `<!-- sources: ... -->` headers so literal tokens render intact instead of empty `<code>` chips.
 - **2026-12-27:** Collapse multi-link topbar nav into a single compact row with a `Menu` toggle below `640px` and switch `.topbar` to `position: static` on narrow (`<= 640px`) and short mobile-landscape (`<= 900px` wide and `<= 480px` tall) viewports so scrolling preserves full reading height.
 - **2026-12-27:** Collapse secondary sidebar groups (`Interface guides`, extra doc sections, and `Decisions`) by default unless active, hide closed `<details>` children with `display: none` so they do not leak bounding rects in Chromium, increase desktop control hit targets to a `36–40px` rhythm (`44px` on narrow mobile including `.kb__dgroup-head`, `.kb__dir-head`, and `.kb__crumbs a`), and widen vertical document tree spacing to `4px` to reduce above-the-fold control density and improve scannability.
+- **2026-12-27:** Move AI endpoints (`raw markdown`, `index.json`, `llms.txt`, `comments.json`) from the above-`<h1>` bar into a collapsible `<details class="dev-drawer kb-dev-drawer">` below the article prose so reading starts immediately at the document heading.
 
 ## Screenshots
 

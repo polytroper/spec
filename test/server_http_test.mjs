@@ -946,3 +946,88 @@ test("KB sidebar collapses secondary groups by default, expands active branch, a
     }
   )
 })
+
+test("navigation is deduplicated, plumbing moves into collapsible dev drawers, primary CTAs surface per card, and toolkitLinks are safe and opt-in", async () => {
+  await withEphemeralServer(
+    () =>
+      createSpecServer({
+        projects: [{ slug: "spec", name: "spec", repoRoot: SPEC_ROOT, isSelf: true, tools: ["spec", "audit", "design", "auth"] }],
+        authConfig: { trustProxy: false },
+      }),
+    async baseUrl => {
+      const countHref = (html, href) => (html.match(new RegExp(`href="${href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`, "g")) || []).length
+      const fleetHtml = await (await fetch(`${baseUrl}/`)).text()
+
+      for (const href of ["/base", "/setup", "/spec/", "/spec/index.json", "/spec/llms.txt", "/api/projects", "/base.md"]) {
+        assert.equal(countHref(fleetHtml, href), 1, `Expected href="${href}" exactly once on /, got ${countHref(fleetHtml, href)}`)
+      }
+
+      const headerHtml = /<header class="topbar">([\s\S]*?)<\/header>/.exec(fleetHtml)?.[1] || ""
+      assert.match(headerHtml, /href="\/base"/)
+      assert.match(headerHtml, /href="\/setup"/)
+      assert.doesNotMatch(headerHtml, /href="\/spec\/"/)
+      assert.doesNotMatch(fleetHtml, /class="toolkit-menu"/)
+
+      const heroHtml = /<section class="hero">([\s\S]*?)<\/section>/.exec(fleetHtml)?.[1] || ""
+      assert.doesNotMatch(heroHtml, /href="\/base"/)
+      assert.doesNotMatch(heroHtml, /href="\/setup"/)
+      assert.doesNotMatch(heroHtml, /design:|auth:/)
+
+      const cardHtml = /<article class="card" data-project-card>([\s\S]*?)<\/article>/.exec(fleetHtml)?.[1] || ""
+      assert.match(cardHtml, /<h3 class="card__title">spec<\/h3>/)
+      assert.match(cardHtml, /<a class="btn btn--primary btn-primary card__cta" href="\/spec\/" aria-label="Open spec KB">Open KB<\/a>/)
+      assert.doesNotMatch(cardHtml, /index\.json|llms\.txt/)
+
+      const footerHtml = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(fleetHtml)?.[1] || ""
+      assert.match(footerHtml, /<details class="dev-drawer">/)
+      assert.match(footerHtml, /api\/projects/)
+      assert.match(footerHtml, /base\.md/)
+      assert.match(footerHtml, /\/spec\/index\.json/)
+      assert.match(footerHtml, /\/spec\/llms\.txt/)
+      assert.match(footerHtml, /auth:/)
+
+      const kbHtml = await (await fetch(`${baseUrl}/spec/`)).text()
+      const articleIdx = kbHtml.indexOf("<article class=\"kb__content prose\"")
+      const drawerIdx = kbHtml.indexOf("<details class=\"dev-drawer kb-dev-drawer\">")
+      assert.ok(articleIdx > 0 && drawerIdx > articleIdx, "Expected kb-dev-drawer after article on /spec/")
+      assert.doesNotMatch(kbHtml, /class="kb-ai-bar"/)
+
+      const baseHtml = await (await fetch(`${baseUrl}/base`)).text()
+      const baseHeader = /<header class="topbar">([\s\S]*?)<\/header>/.exec(baseHtml)?.[1] || ""
+      assert.doesNotMatch(baseHeader, /base\.md/)
+      const baseFooter = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(baseHtml)?.[1] || ""
+      assert.match(baseFooter, /<details class="dev-drawer">/)
+      assert.match(baseFooter, /href="\/base\.md"/)
+      assert.match(baseFooter, /href="\/api\/base"/)
+
+      const setupHtml = await (await fetch(`${baseUrl}/setup`)).text()
+      const setupHeader = /<header class="topbar">([\s\S]*?)<\/header>/.exec(setupHtml)?.[1] || ""
+      assert.doesNotMatch(setupHeader, /href="\/spec\/"/)
+      assert.match(setupHtml, /class="btn btn--primary btn-primary"/)
+    }
+  )
+
+  await withEphemeralServer(
+    () =>
+      createSpecServer({
+        projects: [{ slug: "spec", name: "spec", repoRoot: SPEC_ROOT, isSelf: true }],
+        authConfig: { publicUrl: "https://spec.example.test", trustProxy: false },
+        toolkitLinks: [
+          { label: "Self", url: "https://spec.example.test/" },
+          { label: "Audit", url: "https://audit.example.test" },
+          { label: "Bad", url: "javascript:alert(1)" },
+          { label: "Auth", url: "https://auth.example.test/apps" },
+          { label: "Dup", url: "https://audit.example.test/" },
+        ],
+      }),
+    async baseUrl => {
+      const fleetHtml = await (await fetch(`${baseUrl}/`)).text()
+      assert.match(fleetHtml, /<details class="toolkit-menu">/)
+      assert.match(fleetHtml, /href="https:\/\/audit\.example\.test\/"/)
+      assert.match(fleetHtml, /href="https:\/\/auth\.example\.test\/apps"/)
+      assert.doesNotMatch(fleetHtml, />Self</)
+      assert.doesNotMatch(fleetHtml, />Dup</)
+      assert.doesNotMatch(fleetHtml, /javascript:alert/)
+    }
+  )
+})

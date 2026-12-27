@@ -116,6 +116,7 @@ export function createProjectSpecHandler({
   authActive = false,
   baseSpecFile = resolveBaseSpecFile(),
   specRoot = SPEC_ROOT,
+  toolkitLinks = [],
 } = {}) {
   const bp = String(basePath || "/spec").replace(/\/+$/, "")
 
@@ -269,7 +270,7 @@ export function createProjectSpecHandler({
       sendText(
         res,
         200,
-        renderKbHtml({ project, tree, doc, basePath: bp, centralMode, appHref, theme, devPreviews, auth }),
+        renderKbHtml({ project, tree, doc, basePath: bp, centralMode, appHref, theme, devPreviews, auth, toolkitLinks }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )
@@ -282,7 +283,7 @@ export function createProjectSpecHandler({
       sendText(
         res,
         404,
-        renderNotFoundHtml({ message: "No such document in this knowledgebase.", backHref: `${bp}/`, theme }),
+        renderNotFoundHtml({ message: "No such document in this knowledgebase.", backHref: `${bp}/`, toolkitLinks: centralMode ? toolkitLinks : [], theme }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )
@@ -292,7 +293,7 @@ export function createProjectSpecHandler({
     sendText(
       res,
       200,
-      renderKbHtml({ project, tree, doc, basePath: bp, centralMode, appHref, theme, devPreviews, auth }),
+      renderKbHtml({ project, tree, doc, basePath: bp, centralMode, appHref, theme, devPreviews, auth, toolkitLinks }),
       "text/html; charset=utf-8",
       { headOnly, authActive }
     )

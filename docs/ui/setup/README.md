@@ -22,6 +22,7 @@ Provide a focused, two-pane control surface for discovering local repositories, 
 - **2026-12-26:** Enforce `SPEC_SCAN_DIRS` + `realpathSync` containment on `/setup/inspect` and `/setup/onboard` so the web UI cannot inspect or write outside configured project roots ([ADR-0001](../../decisions/0001-zero-dependency-public-core-and-host-registry.md)).
 - **2026-12-26:** Hide deprecated `palette` from `/setup` tool checkboxes and default personal setups to `spec, audit, design, auth` ([ADR-0007](../../decisions/0007-adopt-auth-personal-tool-and-origin-delegation.md), [ADR-0008](../../decisions/0008-adopt-design-and-deprecate-palette.md)).
 - **2026-12-26:** Remove multi-sentence intro prose from the `/setup` hero and repo list header for a sleeker tool-first layout ([ADR-0009](../../decisions/0009-editable-standard-base-spec.md)).
+- **2026-12-27:** Remove the redundant raw `/spec/` link from the topbar so navigation stays focused on `All projects` and `Base spec`.
 
 ## Screenshots
 

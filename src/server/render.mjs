@@ -60,13 +60,22 @@ function formatKbPageTitle(doc, project) {
   return `${docTitle} · ${projName} · spec`
 }
 
-function renderTopbar({ brandHref = "/", brandLabel = "spec", brandTrail = null, centralMode = true, rightLinks = [], showSignOut = false }) {
+function renderTopbar({ brandHref = "/", brandLabel = "spec", brandTrail = null, centralMode = true, rightLinks = [], toolkitLinks = [], showSignOut = false }) {
   const linksHtml = rightLinks
     .map(l => {
       const cls = l.accent ? "nav-link nav-link--accent" : "nav-link"
       return `<a class="${cls}" href="${escapeAttr(l.href)}">${escapeHtml(l.label)}</a>`
     })
     .join("")
+  const toolkitMenuHtml =
+    centralMode && Array.isArray(toolkitLinks) && toolkitLinks.length > 0
+      ? `<details class="toolkit-menu"><summary class="nav-link toolkit-menu__toggle">Tools</summary><div class="toolkit-menu__list">${toolkitLinks
+          .map(
+            l =>
+              `<a class="toolkit-menu__item" href="${escapeAttr(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label)} ↗</a>`
+          )
+          .join("")}</div></details>`
+      : ""
   const signOutHtml = showSignOut
     ? `<form class="topbar-form" method="post" action="/__auth/logout"><button type="submit" class="nav-link nav-link--btn">Sign out</button></form>`
     : ""
@@ -78,7 +87,7 @@ function renderTopbar({ brandHref = "/", brandLabel = "spec", brandTrail = null,
           : `<span class="brand brand--sub">${escapeHtml(brandTrail.label)}</span>`
       }</div>`
     : `<a class="brand" href="${escapeAttr(brandHref)}"><span class="brand__mark" aria-hidden="true">◆</span><span>${escapeHtml(brandLabel)}</span></a>`
-  const collapsible = rightLinks.length + (showSignOut ? 1 : 0) > 1
+  const collapsible = rightLinks.length + (toolkitMenuHtml ? 1 : 0) + (showSignOut ? 1 : 0) > 1
   const toggleHtml = collapsible
     ? `<button type="button" class="topbar__toggle" aria-expanded="false" aria-controls="topbar-nav" data-nav-toggle>Menu</button>`
     : ""
@@ -90,7 +99,7 @@ function renderTopbar({ brandHref = "/", brandLabel = "spec", brandTrail = null,
       </div>
       ${toggleHtml}
     </div>
-    <nav id="topbar-nav" class="topbar__right" aria-label="${navAria}">${linksHtml}${signOutHtml}</nav>
+    <nav id="topbar-nav" class="topbar__right" aria-label="${navAria}">${linksHtml}${toolkitMenuHtml}${signOutHtml}</nav>
   </div>
 </header>`
 }
@@ -135,11 +144,10 @@ function renderTreeNode(node, { currentPath, openCounts, basePath, depth = 0 }) 
   return `<div class="kb__nav-item"><a class="kb__link kb__link--guide${isCur ? " is-current" : ""}" href="${escapeAttr(docHref(basePath, node.docPath))}" style="--d:${depth}"><span>${escapeHtml(formatDocLabel(node.name))}</span>${badge}</a></div>`
 }
 
-export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = null, version = "0.1.0" }) {
+export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = null, toolkitLinks = [], version = "0.1.0" }) {
   const rightLinks = [
     { href: "/base", label: "Base spec" },
-    { href: "/spec/", label: "/spec/" },
-    { href: "/setup", label: "+ Setup", accent: true },
+    { href: "/setup", label: "+ Setup" },
   ]
   const cardsHtml = projects.length
     ? projects
@@ -173,7 +181,7 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = 
               : ""
           return `<article class="card" data-project-card>
             <div class="card__head">
-              <h3 class="card__title"><a href="${escapeAttr(base)}">${escapeHtml(p.name)}</a></h3>
+              <h3 class="card__title">${escapeHtml(p.name)}</h3>
               ${openBadge}
             </div>
             <p class="card__desc">${escapeHtml(p.description || "Project knowledgebase and ADR index.")}</p>
@@ -183,14 +191,12 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = 
             </div>
             ${previewsHtml}
             <div class="card__links">
-              <a class="btn btn--sm btn--primary" href="${escapeAttr(base)}">Open KB</a>
-              <a class="btn btn--sm btn--ghost" href="${escapeAttr(`${base}index.json`)}">index.json</a>
-              <a class="btn btn--sm btn--ghost" href="${escapeAttr(`${base}llms.txt`)}">llms.txt</a>
+              <a class="btn btn--primary btn-primary card__cta" href="${escapeAttr(base)}" aria-label="${escapeAttr(`Open ${p.name} KB`)}">Open KB</a>
             </div>
           </article>`
         })
         .join("\n")
-    : `<div class="empty-state">No projects registered yet. Open <a href="/setup">Setup</a> to create or onboard a repository.</div>`
+    : `<div class="empty-state">No projects registered yet. Use + Setup in the navigation bar to create or onboard a repository.</div>`
 
   const themeBadge =
     theme.mode === "polytroper-design"
@@ -205,22 +211,27 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = 
       : cfStatus?.accessEnabled
         ? `<span class="pill pill--ok">auth: Cloudflare JWT</span>`
         : `<span class="pill pill--info">auth: ${escapeHtml(cfStatus?.authMode || "local")}</span>`
+  const projectFeedsHtml = projects.length
+    ? `<div class="dev-drawer__group">
+        <span class="dev-drawer__label">Project feeds</span>
+        <div class="dev-drawer__projects">${projects
+          .map(p => {
+            const base = `/${encodeURIComponent(p.slug)}/`
+            return `<div class="dev-drawer__project"><span class="dev-drawer__slug">${escapeHtml(p.slug)}</span><a class="dev-drawer__link" href="${escapeAttr(`${base}index.json`)}">index.json</a><a class="dev-drawer__link" href="${escapeAttr(`${base}llms.txt`)}">llms.txt</a></div>`
+          })
+          .join("")}</div>
+      </div>`
+    : ""
 
-  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", centralMode: true, rightLinks, showSignOut: Boolean(auth?.mode === "oidc") })}
+  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc") })}
 <main id="main" tabindex="-1" class="page-shell">
   <section class="hero">
     <div>
       <h1 class="hero__title">spec knowledgebase console</h1>
       <p class="hero__sub">Project specs, ADRs, and review notes.</p>
-      <div class="meta-row">
-        <span class="pill pill--info">${projects.length} project${projects.length === 1 ? "" : "s"}</span>
-        ${themeBadge}
-        ${authBadge}
-      </div>
     </div>
     <div class="hero__actions">
-      <a class="btn btn--ghost" href="/base">Base spec</a>
-      <a class="btn btn--primary" href="/setup">Setup</a>
+      <span class="pill pill--info">${projects.length} project${projects.length === 1 ? "" : "s"}</span>
     </div>
   </section>
 
@@ -234,8 +245,24 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = 
   <div class="card-grid">${cardsHtml}</div>
 
   <footer class="site-footer">
-    <span>spec v${escapeHtml(version)} · zero-dependency Node ESM</span>
-    <span><a href="/spec/llms.txt">llms.txt</a> · <a href="/api/projects">api/projects</a></span>
+    <span class="site-footer__brand">spec v${escapeHtml(version)}</span>
+    <details class="dev-drawer">
+      <summary class="dev-drawer__toggle">Developer &amp; AI endpoints</summary>
+      <div class="dev-drawer__body">
+        <div class="dev-drawer__group">
+          <span class="dev-drawer__label">Runtime</span>
+          <div class="dev-drawer__items">${themeBadge}${authBadge}</div>
+        </div>
+        <div class="dev-drawer__group">
+          <span class="dev-drawer__label">Console</span>
+          <div class="dev-drawer__items">
+            <a class="dev-drawer__link" href="/api/projects">api/projects</a>
+            <a class="dev-drawer__link" href="/base.md">base.md</a>
+          </div>
+        </div>
+        ${projectFeedsHtml}
+      </div>
+    </details>
   </footer>
 </main>`
 
@@ -247,7 +274,7 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = 
   })
 }
 
-export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMode = false, appHref = "/", theme, devPreviews = [], auth = null }) {
+export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMode = false, appHref = "/", theme, devPreviews = [], auth = null, toolkitLinks = [] }) {
   const bp = basePath.replace(/\/+$/, "")
   const homeHref = `${bp}/`
   const resolvedAppHref = centralMode ? null : normalizeAppHref(appHref)
@@ -343,13 +370,23 @@ export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMo
     : ""
 
   const rawHref = currentPath ? `${bp}/raw/${currentPath}` : `${bp}/index.json`
-  const aiBar = `<div class="kb-ai-bar">
-    <span>AI endpoints:</span>
-    <a href="${escapeAttr(rawHref)}">raw markdown</a>
-    <a href="${escapeAttr(`${bp}/index.json`)}">index.json</a>
-    <a href="${escapeAttr(`${bp}/llms.txt`)}">llms.txt</a>
-    <a href="${escapeAttr(`${bp}/comments.json`)}">comments.json</a>
-  </div>`
+  const devLinks = [
+    { href: rawHref, label: "raw markdown" },
+    { href: `${bp}/index.json`, label: "index.json" },
+    { href: `${bp}/llms.txt`, label: "llms.txt" },
+    { href: `${bp}/comments.json`, label: "comments.json" },
+  ]
+  const devDrawerHtml = `<details class="dev-drawer kb-dev-drawer">
+    <summary class="dev-drawer__toggle">Developer &amp; AI endpoints</summary>
+    <div class="dev-drawer__body">
+      <div class="dev-drawer__group">
+        <span class="dev-drawer__label">Endpoints</span>
+        <div class="dev-drawer__items">${devLinks
+          .map(l => `<a class="dev-drawer__link" href="${escapeAttr(l.href)}">${escapeHtml(l.label)}</a>`)
+          .join("")}</div>
+      </div>
+    </div>
+  </details>`
   const previewsBar =
     centralMode && Array.isArray(devPreviews) && devPreviews.length
       ? `<div class="kb-previews-bar">
@@ -404,6 +441,7 @@ export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMo
     brandTrail,
     centralMode,
     rightLinks,
+    toolkitLinks,
     showSignOut: Boolean(centralMode && auth?.mode === "oidc"),
   })}
 <div class="kb-shell" data-kb-root data-doc-path="${escapeAttr(currentPath || "README.md")}" data-base-path="${escapeAttr(bp)}">
@@ -439,9 +477,9 @@ export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMo
 
   <main id="main" tabindex="-1" class="kb__main">
     ${crumbsHtml}
-    ${aiBar}
     ${previewsBar}
     <article class="kb__content prose" data-kb-content>${articleHtml}</article>
+    ${devDrawerHtml}
   </main>
 
   <aside class="kb__comments" aria-label="Comments">
@@ -465,11 +503,10 @@ export function renderKbHtml({ project, tree, doc, basePath = "/spec", centralMo
   })
 }
 
-export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme, auth = null }) {
+export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme, auth = null, toolkitLinks = [] }) {
   const rightLinks = [
     { href: "/", label: "All projects" },
     { href: "/base", label: "Base spec" },
-    { href: "/spec/", label: "/spec/" },
   ]
   const toolCheckboxes = toolsCatalog
     .map(t => {
@@ -494,7 +531,7 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme, auth 
         .join("")
     : `<option value="">No scan directories configured (set SPEC_SCAN_DIRS)</option>`
 
-  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", brandTrail: { label: "Setup", sep: "/" }, centralMode: true, rightLinks, showSignOut: Boolean(auth?.mode === "oidc") })}
+  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", brandTrail: { label: "Setup", sep: "/" }, centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc") })}
 <main id="main" tabindex="-1" class="page-shell" data-setup-app>
   <section class="hero">
     <div>
@@ -576,7 +613,7 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme, auth 
           </label>
         </div>
 
-        <button type="submit" class="btn btn--primary">Onboard repository</button>
+        <button type="submit" class="btn btn--primary btn-primary">Onboard repository</button>
       </form>
       <div id="setup-result"></div>
     </div>
@@ -591,15 +628,14 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme, auth 
   })
 }
 
-export function renderBaseSpecHtml({ baseSpec, theme, auth = null }) {
+export function renderBaseSpecHtml({ baseSpec, theme, auth = null, toolkitLinks = [] }) {
   const rightLinks = [
     { href: "/", label: "All projects" },
     { href: "/setup", label: "Setup" },
-    { href: "/base.md", label: "base.md" },
   ]
   const statusLabel = baseSpec.customized ? "Customized" : "Default"
   const statusCls = baseSpec.customized ? "pill pill--ok" : "pill pill--info"
-  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", brandTrail: { label: "Base spec", sep: "/" }, centralMode: true, rightLinks, showSignOut: Boolean(auth?.mode === "oidc") })}
+  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", brandTrail: { label: "Base spec", sep: "/" }, centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc") })}
 <main id="main" tabindex="-1" class="page-shell" data-base-app>
   <section class="hero base-head">
     <div>
@@ -624,7 +660,7 @@ export function renderBaseSpecHtml({ baseSpec, theme, auth = null }) {
       <textarea id="base-editor" class="textarea base-editor" rows="22" spellcheck="false">${escapeHtml(baseSpec.markdown)}</textarea>
       <div class="base-edit-bar">
         <div class="base-edit-bar__left">
-          <button type="submit" id="base-save" class="btn btn--primary">Save</button>
+          <button type="submit" id="base-save" class="btn btn--primary btn-primary">Save</button>
           <button type="button" id="base-cancel" class="btn btn--ghost">Cancel</button>
           <button type="button" id="base-reset" class="btn btn--ghost"${baseSpec.customized ? "" : " hidden"}>Reset to default</button>
         </div>
@@ -632,6 +668,22 @@ export function renderBaseSpecHtml({ baseSpec, theme, auth = null }) {
       </div>
     </form>
   </section>
+
+  <footer class="site-footer">
+    <span class="site-footer__brand">Base spec</span>
+    <details class="dev-drawer">
+      <summary class="dev-drawer__toggle">Developer &amp; AI endpoints</summary>
+      <div class="dev-drawer__body">
+        <div class="dev-drawer__group">
+          <span class="dev-drawer__label">Endpoints</span>
+          <div class="dev-drawer__items">
+            <a class="dev-drawer__link" href="/base.md">base.md</a>
+            <a class="dev-drawer__link" href="/api/base">api/base</a>
+          </div>
+        </div>
+      </div>
+    </details>
+  </footer>
 </main>`
 
   return renderShell({
@@ -652,6 +704,7 @@ export function renderAuthStatusHtml({
   showSignOut = false,
   actionHref = "/",
   actionLabel = "Open console",
+  toolkitLinks = [],
   theme,
 }) {
   const pillCls =
@@ -672,6 +725,7 @@ export function renderAuthStatusHtml({
     brandLabel: "spec",
     centralMode: true,
     rightLinks: [{ href: "/", label: "Console" }],
+    toolkitLinks,
     showSignOut: false,
   })}
 <main id="main" tabindex="-1" class="page-shell">
@@ -680,7 +734,7 @@ export function renderAuthStatusHtml({
     ${metaHtml}
     ${message ? `<p class="card__desc" style="margin-top:12px">${escapeHtml(message)}</p>` : ""}
     <div class="auth-card__actions">
-      <a class="btn btn--primary" href="${escapeAttr(actionHref)}">${escapeHtml(actionLabel)}</a>
+      <a class="btn btn--primary btn-primary" href="${escapeAttr(actionHref)}">${escapeHtml(actionLabel)}</a>
       ${signOutForm}
     </div>
   </section>
@@ -688,13 +742,13 @@ export function renderAuthStatusHtml({
   return renderShell({ title: `${title} · spec`, body, theme })
 }
 
-export function renderNotFoundHtml({ message = "The requested document or route was not found.", backHref = "/", theme }) {
-  const body = `${renderTopbar({ brandHref: backHref, brandLabel: "spec", centralMode: backHref === "/", rightLinks: [{ href: backHref, label: "Back" }] })}
+export function renderNotFoundHtml({ message = "The requested document or route was not found.", backHref = "/", toolkitLinks = [], theme }) {
+  const body = `${renderTopbar({ brandHref: backHref, brandLabel: "spec", centralMode: backHref === "/", rightLinks: [{ href: backHref, label: "Back" }], toolkitLinks: backHref === "/" ? toolkitLinks : [] })}
 <main id="main" tabindex="-1" class="page-shell">
   <section class="panel" style="max-width:600px;margin:40px auto;text-align:center">
     <h1 class="hero__title">Not found</h1>
     <p class="card__desc" style="margin:10px 0 18px">${escapeHtml(message)}</p>
-    <a class="btn btn--primary" href="${escapeAttr(backHref)}">Return home</a>
+    <a class="btn btn--primary btn-primary" href="${escapeAttr(backHref)}">Return home</a>
   </section>
 </main>`
   return renderShell({ title: "Not found · spec", body, theme })

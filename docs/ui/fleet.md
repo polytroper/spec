@@ -13,8 +13,9 @@ Serve as the fast, scannable launchpad across every registered repository's know
 
 - Scan project cards showing name, concise description, ownership pill (`personal` / `hackclub`), enabled tool pills (with `audit`, `design`, and `auth` wired as labeled, clickable bridge links while `spec`, ownership, and legacy `palette` remain static status pills), doc count or open-comment warning badge, and optional live dev-preview links (`SPEC_DEV_ROUTES_FILE`).
 - Filter cards live via `#fleet-filter` (matches project name, description, ownership, or tool tags).
-- Click a card title or **Open KB** to open `/<slug>/`, click an `audit`, `design`, or `auth` bridge chip to jump to that tool's dashboard/console/fallback destination (with descriptive `aria-label` names), or use `index.json` / `llms.txt` directly.
-- Open `/base`, `/spec/`, or `/setup` from the sticky topbar or hero actions; when signed in via OIDC, use **Sign out** (`POST /__auth/logout`) in the topbar.
+- Click the single primary **Open KB** button on each card to open `/<slug>/`, or click an `audit`, `design`, or `auth` bridge chip to jump to that tool's dashboard/console/fallback destination (with descriptive `aria-label` names).
+- Open **Base spec** (`/base`) or **+ Setup** (`/setup`) from the sticky topbar (zero duplicates in the hero); when `SPEC_TOOLKIT_LINKS` is configured, jump to sibling tools from the **Tools** dropdown menu; when signed in via OIDC, use **Sign out** (`POST /__auth/logout`) in the topbar.
+- Expand **Developer & AI endpoints** in the footer drawer to view runtime badges (`design`, `auth`), `/api/projects`, `/base.md`, and per-project `index.json` / `llms.txt` feeds.
 - Keyboard-first: skip link, single `<h1>`, high-contrast `:focus-visible` outlines, zero horizontal overflow down to `320px`.
 - Scope boundary: no project editing, deletion, or onboarding forms inline (those live on `/setup`).
 
@@ -29,6 +30,7 @@ Serve as the fast, scannable launchpad across every registered repository's know
 - **2026-12-27:** Raise root console interactive target heights to `>= 40px` on desktop (topbar brand/links, hero actions, card titles, `btn--sm` card links, `a.pill` dev-preview links, empty-state links, footer links, and skip link) while keeping `.topbar` single-row at `57px` and preserving `>= 44px` on `<= 640px` mobile. Tighten `.card__meta` chip spacing/padding (`gap: 5px`, `padding: 2px 7px`, `font-size: 11.5px`) and raise `.card-grid` minimum track width to `320px` so 5-chip project cards (`personal`, `spec`, `audit`, `design`, `auth`) stay cleanly on one row.
 - **2026-12-27:** Keep the first-Tab-stop `Skip to main content` link viewport-fixed (`position: fixed`, visually hidden via `clip-path` until focus) and target `<main id="main" tabindex="-1">` with `scroll-margin-top` to clear the sticky topbar cleanly.
 - **2026-12-27:** Enforce a high-contrast dual-layer `:focus-visible` ring (`3px solid var(--focus-ring)`, `2px` offset, `2px var(--bg)` separation halo) across all root console links, buttons, and inputs — preserving primary CTA fill contrast on focus — and add `tabindex="-1"` to `<main id="main">` so skip-link activation retains visible keyboard focus without horizontal overflow.
+- **2026-12-27:** Deduplicate topbar and hero navigation (`Base spec` and `+ Setup` live only in the topbar; hero keeps project count only), replace repeated card links with plain `<h3>` titles and one prominent `Open KB` primary CTA (`.btn--primary.btn-primary.card__cta`) per project, tuck runtime badges (`design`, `auth`) and machine-readable endpoints (`api/projects`, `base.md`, per-project `index.json`/`llms.txt`) into a collapsed footer `<details class="dev-drawer">`, raise desktop `.tool-link` chips to `>= 36px` (zero tiny tap targets at `1440x900`), and support opt-in cross-tool links via `SPEC_TOOLKIT_LINKS` in a topbar `Tools` menu.
 
 ## Screenshots
 
