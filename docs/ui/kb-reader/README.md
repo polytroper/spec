@@ -11,7 +11,7 @@ Provide a calm, book-like 3-column reading environment for markdown documentatio
 
 ## Expected User Interactions
 
-- Filter the sticky left document tree live with `#kb-nav-filter`; matching entries automatically expand parent `<details>` folders and the ADR group.
+- Filter the sticky left document tree live with `#kb-nav-filter`; matching entries automatically expand parent `<details>` folders and groups while hiding non-matching ones, and clearing the filter restores the default open/closed state. Secondary sidebar groups (`Interface guides`, extra doc sections, and `Decisions`) start collapsed by default unless viewing a document inside them.
 - In embedded `/spec/` mode, click the topbar or sidebar `◆ <project>` brand link to return to the host app (`appHref`, defaulting to `/`), while the `· spec` breadcrumb, `KB` breadcrumb, and `README` link stay pointed at `/spec/`. Central mode keeps `spec / <slug>` linked to `/` and the sidebar brand linked to `/<slug>/`.
 - Navigate across overview docs, nested `docs/ui/` specs, extra doc directories, and `decisions/` ADRs; relative `.md` links rewrite inside the viewer.
 - Follow breadcrumbs on nested pages, open **Base spec** in the topbar, and jump to AI endpoints (`raw markdown`, `index.json`, `llms.txt`, `comments.json`) from the single AI endpoints bar without duplicating them in the topbar.
@@ -32,6 +32,7 @@ Provide a calm, book-like 3-column reading environment for markdown documentatio
 - **2026-12-27:** In embedded `/spec/` mode, split the topbar brand breadcrumb (`◆ <project>` -> `appHref` / `/`, `· spec` -> `/spec/`) and route the sidebar `◆ <project>` brand link to `appHref` (`/`) so readers can return directly to the host app root instead of looping back to `/spec/`. Unsafe or null `appHref` values fall back to `/spec/`.
 - **2026-12-27:** Preserve HTML comment tokens inside inline code spans and fenced code blocks when stripping comments and scanning `<!-- sources: ... -->` headers so literal tokens render intact instead of empty `<code>` chips.
 - **2026-12-27:** Collapse multi-link topbar nav into a single compact row with a `Menu` toggle below `640px` and switch `.topbar` to `position: static` on narrow (`<= 640px`) and short mobile-landscape (`<= 900px` wide and `<= 480px` tall) viewports so scrolling preserves full reading height.
+- **2026-12-27:** Collapse secondary sidebar groups (`Interface guides`, extra doc sections, and `Decisions`) by default unless active, hide closed `<details>` children with `display: none` so they do not leak bounding rects in Chromium, increase desktop control hit targets to a `36–40px` rhythm (`44px` on narrow mobile including `.kb__dgroup-head`, `.kb__dir-head`, and `.kb__crumbs a`), and widen vertical document tree spacing to `4px` to reduce above-the-fold control density and improve scannability.
 
 ## Screenshots
 

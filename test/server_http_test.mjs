@@ -915,3 +915,34 @@ test("all rendered pages expose skip-to-main-content as first interactive contro
     }
   )
 })
+
+test("KB sidebar collapses secondary groups by default, expands active branch, and sets target heights", async () => {
+  await withEphemeralServer(
+    () =>
+      createSpecServer({
+        projects: [{ slug: "spec", name: "spec", repoRoot: SPEC_ROOT, isSelf: true }],
+        authConfig: { trustProxy: false },
+      }),
+    async baseUrl => {
+      const overviewHtml = await (await fetch(`${baseUrl}/spec/`)).text()
+      assert.match(overviewHtml, /<details class="kb__dgroup">\s*<summary class="kb__group kb__dgroup-head">Interface guides/)
+      assert.match(overviewHtml, /<details class="kb__dgroup">\s*<summary class="kb__group kb__dgroup-head">Decisions/)
+      assert.doesNotMatch(overviewHtml, /<details class="kb__dgroup" open/)
+
+      assert.match(overviewHtml, /\.kb__dgroup:not\(\[open\]\) > :not\(summary\),\s*\.kb__dir:not\(\[open\]\) > :not\(summary\) \{\s*display: none;/)
+      assert.match(overviewHtml, /\.nav-link, \.topbar__toggle \{[^}]*min-height: 38px;/)
+      assert.match(overviewHtml, /\.kb__link \{[^}]*min-height: 38px;/)
+      assert.match(overviewHtml, /\.kb-ai-bar a \{[^}]*min-height: 36px;/)
+      assert.match(overviewHtml, /@media \(max-width: 640px\) \{[\s\S]*?\.kb__dgroup-head, \.kb__dir-head, \.kb__crumbs a[\s\S]*?min-height: 44px;/)
+
+      const guideHtml = await (await fetch(`${baseUrl}/spec/ui/kb-reader/README`)).text()
+      assert.match(guideHtml, /<details class="kb__dgroup" open data-default-open="true">\s*<summary class="kb__group kb__dgroup-head">Interface guides/)
+      assert.match(guideHtml, /<details class="kb__dir" open data-default-open="true">\s*<summary class="kb__dir-head"[^>]*><span class="kb__dir-name">KB reader<\/span><\/summary>/)
+      assert.match(guideHtml, /<details class="kb__dgroup">\s*<summary class="kb__group kb__dgroup-head">Decisions/)
+
+      const decisionHtml = await (await fetch(`${baseUrl}/spec/decisions/README`)).text()
+      assert.match(decisionHtml, /<details class="kb__dgroup" open data-default-open="true">\s*<summary class="kb__group kb__dgroup-head">Decisions/)
+      assert.match(decisionHtml, /<details class="kb__dgroup">\s*<summary class="kb__group kb__dgroup-head">Interface guides/)
+    }
+  )
+})
