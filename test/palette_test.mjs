@@ -10,13 +10,15 @@ import {
   auditThemeContrast,
   loadFallbackTheme,
   loadTheme,
+  parsePaletteCss,
   renderThemeCss,
 } from "../src/theme/palette.mjs"
 
-test("vendor/design theme passes all WCAG AA contrast checks (>= 4.5:1)", () => {
+test("vendor/design indium theme passes all WCAG AA contrast checks (>= 4.5:1)", () => {
   const theme = loadTheme(SPEC_ROOT)
   assert.equal(theme.mode, "polytroper-design")
-  assert.equal(theme.paletteName, "indy")
+  assert.equal(theme.paletteName, "indium")
+  assert.equal(theme.appSlug, "spec")
   assert.equal(theme.jsonMatchesCss, true)
   const contrast = auditThemeContrast(theme)
   assert.equal(
@@ -25,7 +27,8 @@ test("vendor/design theme passes all WCAG AA contrast checks (>= 4.5:1)", () => 
     contrast.findings.map(f => f.msg).join("; ")
   )
   const css = renderThemeCss(theme)
-  assert.match(css, /--bg:\s*var\(--midnight\)/)
+  assert.match(css, /--bg:\s*var\(--bg-spec\)/)
+  assert.match(css, /--accent:\s*var\(--acc-spec\)/)
 })
 
 test("neutral fallback theme passes all WCAG AA contrast checks with zero private hex overlap", () => {
@@ -38,11 +41,15 @@ test("neutral fallback theme passes all WCAG AA contrast checks with zero privat
     contrast.findings.map(f => f.msg).join("; ")
   )
 
-  const palette = loadTheme(SPEC_ROOT)
-  if (palette.mode === "polytroper-design" || palette.mode === "polytroper-palette") {
-    const privateHexes = new Set(Object.values(palette.tokens).map(h => h.toLowerCase()))
-    const overlap = Object.values(fallback.tokens).filter(h => privateHexes.has(h.toLowerCase()))
-    assert.deepEqual(overlap, [], `fallback.css overlapped private palette hex(es): ${overlap.join(", ")}`)
+  const allFallbackHexes = [
+    ...new Set([...fallback.cssRaw.matchAll(/#[0-9a-fA-F]{6}\b/g)].map(m => m[0].toLowerCase())),
+  ]
+  for (const palName of ["indium", "indium-light", "indy"]) {
+    const palCssPath = path.join(SPEC_ROOT, "vendor/design/palettes", palName, "palette.css")
+    if (!fs.existsSync(palCssPath)) continue
+    const privateHexes = new Set(Object.values(parsePaletteCss(fs.readFileSync(palCssPath, "utf8"))).map(h => h.toLowerCase()))
+    const overlap = allFallbackHexes.filter(h => privateHexes.has(h))
+    assert.deepEqual(overlap, [], `fallback.css overlapped ${palName} hex(es): ${overlap.join(", ")}`)
   }
 })
 
@@ -56,16 +63,19 @@ test("loadTheme gracefully falls back when vendor/design and vendor/palette are 
     )
     const theme = loadTheme(tmp)
     assert.equal(theme.mode, "fallback")
-    assert.match(renderThemeCss(theme), /--bg:/)
+    assert.match(renderThemeCss(theme), /--in-shell:/)
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }
 })
 
-test("render.mjs and styles.mjs contain zero hardcoded hex colors", () => {
+test("server UI and handler modules contain zero hardcoded hex colors", () => {
   const res = auditNoRogueHex([
     path.join(SPEC_ROOT, "src/server/render.mjs"),
     path.join(SPEC_ROOT, "src/server/styles.mjs"),
+    path.join(SPEC_ROOT, "src/server/client.mjs"),
+    path.join(SPEC_ROOT, "src/server/server.mjs"),
+    path.join(SPEC_ROOT, "src/server/project_handler.mjs"),
   ])
   assert.equal(res.ok, true, res.findings.map(f => f.msg).join("; "))
 })

@@ -198,7 +198,7 @@ export function detectExistingTools(repoRoot) {
     hasGitHooksDir: fs.existsSync(path.join(repoRoot, ".githooks")),
     vendorSpec: hasTool("vendor/spec", "package.json"),
     vendorAudit: hasTool("vendor/audit", "package.json"),
-    vendorDesign: hasTool("vendor/design", "palettes/indy/palette.css"),
+    vendorDesign: hasTool("vendor/design", "palettes/indium/palette.css") || hasTool("vendor/design", "palettes/indy/palette.css"),
     vendorAuth: hasTool("vendor/auth", "package.json"),
     vendorDash: hasTool("vendor/dash", "package.json"),
     vendorPalette: hasTool("vendor/palette", "palette.css"),
@@ -589,7 +589,7 @@ export function onboardRepo({
     "docs/ui-ux-principles.md",
     ownership === "hackclub"
       ? `# UI/UX Principles\n\n1. Keep pages clear, concise, and sleek; avoid unnecessary copy explaining every feature.\n2. Follow this Hack Club project's custom design system (\`themePolicy: project-custom\`).\n3. Maintain WCAG 2.1 AA contrast, visible keyboard focus, and mobile responsiveness.\n`
-      : `# UI/UX Principles\n\n1. Keep pages clear, concise, and sleek; avoid unnecessary copy explaining every feature.\n2. Default to \`polytroper/design\` (\`vendor/design\`, palette \`indy\`) for personal apps (supersedes deprecated \`polytroper/palette\`).\n3. Maintain WCAG 2.1 AA contrast (>= 4.5:1), visible focus indicators, reduced-motion support, and 320px reflow.\n`
+      : `# UI/UX Principles\n\n1. Keep pages clear, concise, and sleek; avoid unnecessary copy explaining every feature.\n2. Default to \`polytroper/design\` (\`vendor/design\`, Indium design system & palette \`indium\`) for personal apps (supersedes deprecated \`polytroper/palette\`).\n3. Maintain WCAG 2.1 AA contrast (>= 4.5:1), visible focus indicators, reduced-motion support, and 320px reflow.\n`
   )
   writeIfMissing(
     "docs/decisions/template.md",

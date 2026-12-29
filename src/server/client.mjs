@@ -28,7 +28,7 @@ export const KB_CLIENT_JS = `(() => {
     } else {
       if (!badge) {
         badge = document.createElement("span");
-        badge.className = "kb__badge";
+        badge.className = "in-badge in-badge--warn kb__badge";
         active.appendChild(badge);
       }
       badge.textContent = String(next);
@@ -52,7 +52,9 @@ export const KB_CLIENT_JS = `(() => {
     }
     if (!list) return;
     if (!comments.length) {
-      list.innerHTML = '<p class="kb__comments-empty">No comments on this page yet.</p>';
+      list.innerHTML = '<p class="in-muted kb__comments-empty">No comments on this page yet.</p>';
+      const headCount = root.querySelector("[data-kb-open-count]");
+      if (headCount) headCount.textContent = "0";
       return;
     }
     const openCount = comments.filter(c => c.status === "open").length;
@@ -68,20 +70,25 @@ export const KB_CLIENT_JS = `(() => {
 
   function buildCard(c) {
     const el = document.createElement("div");
-    el.className = "kb__comment kb__comment--" + (c.status === "resolved" ? "resolved" : "open");
+    const isResolved = c.status === "resolved";
+    el.className = "in-comment-card kb__comment kb__comment--" + (isResolved ? "resolved" : "open");
     el.dataset.id = c.id || "";
     const when = c.created_at ? new Date(c.created_at).toLocaleString() : "";
-    const statusLabel = c.status === "resolved" ? "✓ resolved" : (c.heading ? "§ " + c.heading : "open");
-    const quoteHtml = c.quote ? '<blockquote class="kb__comment-quote"></blockquote>' : "";
-    const actionLabel = c.status === "resolved" ? "Reopen" : "Resolve";
-    const nextAction = c.status === "resolved" ? "reopen" : "resolve";
+    const statusLabel = isResolved ? "resolved" : (c.heading ? c.heading : "open");
+    const chipClass = isResolved ? "in-chip in-chip--ok" : "in-chip in-chip--warn";
+    const quoteHtml = c.quote ? '<blockquote class="in-callout kb__comment-quote"></blockquote>' : "";
+    const actionLabel = isResolved ? "Reopen" : "Resolve";
+    const nextAction = isResolved ? "reopen" : "resolve";
     el.innerHTML =
+      '<div class="in-section-head kb__comment-meta">' +
+      '<span class="' + chipClass + '"><span class="in-signal-dot" aria-hidden="true"></span>' + esc(statusLabel) + "</span>" +
+      '<span class="in-mono in-muted">' + esc(when) + "</span>" +
+      "</div>" +
       quoteHtml +
       '<p class="kb__comment-body"></p>' +
-      '<div class="kb__comment-meta"><span>' + esc(statusLabel) + '</span><span>' + esc(when) + '</span></div>' +
-      '<div class="kb__comment-actions">' +
-      '<button type="button" class="btn btn--sm btn--ghost" data-action="' + nextAction + '">' + actionLabel + "</button>" +
-      (c.quote && c.status === "open" ? '<button type="button" class="btn btn--sm btn--ghost" data-action="jump">Highlight</button>' : "") +
+      '<div class="in-row kb__comment-actions">' +
+      '<button type="button" class="in-btn in-btn--sm" data-action="' + nextAction + '">' + actionLabel + "</button>" +
+      (c.quote && !isResolved ? '<button type="button" class="in-btn in-btn--sm in-btn--ghost" data-action="jump">Highlight</button>' : "") +
       "</div>";
     if (c.quote) el.querySelector(".kb__comment-quote").textContent = c.quote;
     el.querySelector(".kb__comment-body").textContent = c.body || "";
@@ -157,8 +164,8 @@ export const KB_CLIENT_JS = `(() => {
     if (!addBtn) {
       addBtn = document.createElement("button");
       addBtn.type = "button";
-      addBtn.className = "kb__add";
-      addBtn.textContent = "💬 Comment";
+      addBtn.className = "in-btn in-btn--sm in-btn--select is-selected kb__add";
+      addBtn.textContent = "Comment";
       addBtn.addEventListener("mousedown", e => e.preventDefault());
       addBtn.addEventListener("click", () => openComposer(selectionSnap, false));
       document.body.appendChild(addBtn);
@@ -190,16 +197,16 @@ export const KB_CLIENT_JS = `(() => {
     const anchor = snap?.anchor || null;
     const heading = snap?.heading || null;
     const box = composerEl = document.createElement("form");
-    box.className = "kb__composer" + (inlineMode ? " kb__composer--inline" : "");
-    const quoteBlock = quote ? '<blockquote class="kb__composer-quote"></blockquote>' : "";
+    box.className = "in-dialog kb__composer" + (inlineMode ? " kb__composer--inline" : "");
+    const quoteBlock = quote ? '<blockquote class="in-callout kb__composer-quote"></blockquote>' : "";
     box.innerHTML =
       quoteBlock +
-      '<label class="sr-only" for="kb-composer-input">Comment text</label>' +
-      '<textarea id="kb-composer-input" class="textarea" rows="3" placeholder="Leave a note for AI agents or reviewers..."></textarea>' +
+      '<label class="in-sr-only sr-only" for="kb-composer-input">Comment text</label>' +
+      '<textarea id="kb-composer-input" class="in-textarea textarea" rows="3" placeholder="Leave a note for AI agents or reviewers..."></textarea>' +
       '<div class="kb__composer-row">' +
-      '<span class="kb__composer-ctx">' + (heading ? "§ " + esc(heading) : "Whole page") + "</span>" +
-      '<span><button type="button" class="btn btn--sm btn--ghost" data-cancel>Cancel</button> ' +
-      '<button type="submit" class="btn btn--sm btn--primary btn-primary">Comment</button></span>' +
+      '<span class="in-mono in-muted kb__composer-ctx">' + (heading ? esc(heading) : "Whole page") + "</span>" +
+      '<span class="in-row"><button type="button" class="in-btn in-btn--sm in-btn--ghost" data-cancel>Cancel</button>' +
+      '<button type="submit" class="in-btn in-btn--sm in-btn--submit">Comment</button></span>' +
       "</div>";
     if (quote) {
       box.querySelector(".kb__composer-quote").textContent = quote.length > 220 ? quote.slice(0, 220) + "…" : quote;
@@ -399,7 +406,7 @@ export const SETUP_CLIENT_JS = `(() => {
     repoPanel.hidden = nextMode !== "onboard";
     newPathField.hidden = nextMode !== "new";
     if (nextMode === "new") {
-      inspectBox.innerHTML = '<p class="kb__comments-empty">Creates a new git repo under the selected root with starter KB docs, agent guides, hooks, and spec.tools.lock.json checkouts.</p>';
+      inspectBox.innerHTML = '<p class="in-muted kb__comments-empty">Creates a new git repo under the selected root with starter KB docs, agent guides, hooks, and spec.tools.lock.json checkouts.</p>';
       applyToolDefaults(ownershipInput.value);
     }
   }
@@ -427,64 +434,69 @@ export const SETUP_CLIENT_JS = `(() => {
       const data = await res.json();
       const repos = Array.isArray(data.repos) ? data.repos : [];
       if (!repos.length) {
-        repoListEl.innerHTML = '<p class="empty-state">No git repositories discovered in configured scan directories.</p>';
+        repoListEl.innerHTML = '<p class="in-empty empty-state">No git repositories discovered in configured scan directories.</p>';
         return;
       }
       repoListEl.replaceChildren(...repos.map(r => {
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "repo-item";
+        btn.className = "in-btn in-btn--select repo-item";
+        btn.setAttribute("aria-pressed", "false");
         btn.innerHTML =
-          '<div class="repo-item__top"><span>' + esc(r.name) + '</span>' +
-          '<span class="pill ' + (r.ownership === "hackclub" ? "pill--custom" : "pill--info") + '">' + esc(r.ownership) + '</span></div>' +
-          '<div class="repo-item__meta">' +
-          '<span>stack: ' + esc(r.stack) + '</span>' +
-          '<span>docs: ' + esc(r.docsCount) + '</span>' +
-          '<span>ai guides: ' + esc(r.aiGuidesCount) + '</span>' +
-          (r.registered ? '<span class="pill pill--ok">registered</span>' : "") +
+          '<div class="repo-item__top"><span>' + esc(r.name) + "</span>" +
+          '<span class="in-chip ' + (r.ownership === "hackclub" ? "in-chip--warn pill--custom" : "in-chip--info pill--info") + ' pill">' + esc(r.ownership) + "</span></div>" +
+          '<div class="repo-item__meta in-mono in-muted">' +
+          "<span>stack: " + esc(r.stack) + "</span>" +
+          "<span>docs: " + esc(r.docsCount) + "</span>" +
+          "<span>ai guides: " + esc(r.aiGuidesCount) + "</span>" +
+          (r.registered ? '<span class="in-chip in-chip--ok pill pill--ok">registered</span>' : "") +
           "</div>";
         btn.addEventListener("click", () => {
-          repoListEl.querySelectorAll(".repo-item").forEach(el => el.classList.remove("is-selected"));
+          repoListEl.querySelectorAll(".repo-item").forEach(el => {
+            el.classList.remove("is-selected");
+            el.setAttribute("aria-pressed", "false");
+          });
           btn.classList.add("is-selected");
+          btn.setAttribute("aria-pressed", "true");
           inspectRepo(r.repoRoot);
         });
         return btn;
       }));
     } catch {
-      repoListEl.innerHTML = '<p class="empty-state">Could not discover repositories.</p>';
+      repoListEl.innerHTML = '<p class="in-empty empty-state">Could not discover repositories.</p>';
     }
   }
 
   async function inspectRepo(repoRoot) {
     dirInput.value = repoRoot;
-    inspectBox.innerHTML = '<p class="kb__comments-empty">Inspecting repository...</p>';
+    inspectBox.innerHTML = '<p class="in-muted kb__comments-empty">Inspecting repository...</p>';
     try {
       const url = new URL("/setup/inspect", location.origin);
       url.searchParams.set("dir", repoRoot);
       const res = await fetch(url, { headers: { Accept: "application/json" } });
       const data = await res.json();
       if (!res.ok) {
-        inspectBox.innerHTML = '<p class="pill pill--bad">' + esc(data.error || "Inspect failed") + "</p>";
+        inspectBox.innerHTML = '<p class="in-chip in-chip--bad pill pill--bad">' + esc(data.error || "Inspect failed") + "</p>";
         return;
       }
       slugInput.value = data.slug || "";
       nameInput.value = data.name || "";
       ownershipInput.value = data.ownership || "personal";
       applyToolDefaults(data.ownership || "personal");
-      const guides = (data.context?.aiGuides || []).map(g => "<li><code>" + esc(g.path) + "</code></li>").join("") || "<li>None found</li>";
-      const rootMd = (data.context?.rootMarkdown || []).slice(0, 8).map(f => "<li><code>" + esc(f.path) + "</code></li>").join("") || "<li>None found</li>";
+      const guides = (data.context?.aiGuides || []).map(g => '<li><code class="in-inline-code">' + esc(g.path) + "</code></li>").join("") || "<li>None found</li>";
+      const rootMd = (data.context?.rootMarkdown || []).slice(0, 8).map(f => '<li><code class="in-inline-code">' + esc(f.path) + "</code></li>").join("") || "<li>None found</li>";
       inspectBox.innerHTML =
-        '<div class="meta-row">' +
-        '<span class="pill pill--info">stack: ' + esc(data.stack?.primary || "static") + '</span>' +
-        '<span class="pill ' + (data.ownership === "hackclub" ? "pill--custom" : "pill--ok") + '">' + esc(data.ownership) + '</span>' +
-        '<span class="pill">docs: ' + esc((data.context?.docsFiles || []).length) + '</span>' +
+        '<div class="in-row meta-row">' +
+        '<span class="in-chip in-chip--info pill pill--info">stack: ' + esc(data.stack?.primary || "static") + "</span>" +
+        '<span class="in-chip ' + (data.ownership === "hackclub" ? "in-chip--warn pill--custom" : "in-chip--ok pill--ok") + ' pill">' + esc(data.ownership) + "</span>" +
+        '<span class="in-chip pill">docs: ' + esc((data.context?.docsFiles || []).length) + "</span>" +
         "</div>" +
         "<h3>Recommended /~spec/ Adapter</h3>" +
-        '<pre class="code-block">' + esc(data.stack?.snippet || "") + "</pre>" +
+        '<div class="in-diagram-slab"><pre class="in-code code-block">' + esc(data.stack?.snippet || "") + "</pre></div>" +
         "<h3>Discovered AI Guides</h3><ul>" + guides + "</ul>" +
         "<h3>Discovered Root Markdown</h3><ul>" + rootMd + "</ul>";
     } catch {
-      inspectBox.innerHTML = '<p class="pill pill--bad">Inspect request failed.</p>';
+      inspectBox.innerHTML = '<p class="in-chip in-chip--bad pill pill--bad">Inspect request failed.</p>';
     }
   }
 
@@ -493,7 +505,7 @@ export const SETUP_CLIENT_JS = `(() => {
     const tools = toolChecks.filter(cb => cb.checked).map(cb => cb.value);
     const slug = slugInput.value.trim().toLowerCase();
     if (!slug) {
-      resultEl.innerHTML = '<div class="result-box result-box--bad">Please enter a project slug.</div>';
+      resultEl.innerHTML = '<div class="in-callout result-box result-box--bad">Please enter a project slug.</div>';
       return;
     }
     const payload = {
@@ -508,7 +520,7 @@ export const SETUP_CLIENT_JS = `(() => {
       installHooks: document.getElementById("opt-hooks").checked,
       register: true,
     };
-    resultEl.innerHTML = '<div class="panel">Running onboarding...</div>';
+    resultEl.innerHTML = '<div class="in-panel panel">Running onboarding...</div>';
     try {
       const res = await fetch("/setup/onboard", {
         method: "POST",
@@ -517,21 +529,21 @@ export const SETUP_CLIENT_JS = `(() => {
       });
       const data = await res.json();
       if (!res.ok) {
-        resultEl.innerHTML = '<div class="result-box result-box--bad">' + esc(data.error || "Onboarding failed") + "</div>";
+        resultEl.innerHTML = '<div class="in-callout result-box result-box--bad">' + esc(data.error || "Onboarding failed") + "</div>";
         return;
       }
       const warnHtml = (data.warnings || []).length
         ? "<h3>Warnings</h3><ul>" + data.warnings.map(w => "<li>" + esc(w) + "</li>").join("") + "</ul>"
         : "";
       resultEl.innerHTML =
-        '<div class="result-box ' + ((data.warnings || []).length ? "result-box--warn" : "") + '">' +
-        '<strong>Onboarded ' + esc(data.project.name) + '</strong> ' +
-        '<a class="btn btn--sm btn--primary btn-primary" href="/' + encodeURIComponent(data.project.slug) + '/">Open KB</a>' +
-        '<p class="field__hint">Created: ' + esc((data.created || []).length) + " · Updated: " + esc((data.updated || []).length) + " · Preserved: " + esc((data.preserved || []).length) + "</p>" +
+        '<div class="in-panel result-box ' + ((data.warnings || []).length ? "result-box--warn" : "") + '">' +
+        '<div class="in-section-head"><strong>Onboarded ' + esc(data.project.name) + "</strong>" +
+        '<a class="in-btn in-btn--sm" href="/' + encodeURIComponent(data.project.slug) + '/">Open KB</a></div>' +
+        '<p class="in-muted field__hint">Created: ' + esc((data.created || []).length) + " · Updated: " + esc((data.updated || []).length) + " · Preserved: " + esc((data.preserved || []).length) + "</p>" +
         warnHtml +
-        '<h3>AI Synthesis Prompt</h3>' +
-        '<pre class="code-block" id="synthesis-prompt-text">' + esc(data.synthesisPrompt || "") + "</pre>" +
-        '<div class="meta-row"><button type="button" class="btn btn--sm" id="copy-prompt-btn">Copy AI Synthesis Prompt</button></div>' +
+        "<h3>AI Synthesis Prompt</h3>" +
+        '<pre class="in-code code-block" id="synthesis-prompt-text">' + esc(data.synthesisPrompt || "") + "</pre>" +
+        '<div class="in-row meta-row"><button type="button" class="in-btn in-btn--sm" id="copy-prompt-btn">Copy AI Synthesis Prompt</button></div>' +
         "</div>";
       const copyBtn = document.getElementById("copy-prompt-btn");
       if (copyBtn) {
@@ -546,20 +558,9 @@ export const SETUP_CLIENT_JS = `(() => {
       }
       loadRepos();
     } catch {
-      resultEl.innerHTML = '<div class="result-box result-box--bad">Network error submitting onboarding request.</div>';
+      resultEl.innerHTML = '<div class="in-callout result-box result-box--bad">Network error submitting onboarding request.</div>';
     }
   });
-
-  const fleetFilter = document.getElementById("fleet-filter");
-  if (fleetFilter) {
-    fleetFilter.addEventListener("input", () => {
-      const q = fleetFilter.value.trim().toLowerCase();
-      document.querySelectorAll("[data-project-card]").forEach(card => {
-        const txt = (card.textContent || "").toLowerCase();
-        card.hidden = Boolean(q && !txt.includes(q));
-      });
-    });
-  }
 
   loadRepos();
 })();
@@ -619,7 +620,7 @@ export const BASE_SPEC_CLIENT_JS = `(() => {
     rendered.innerHTML = data.bodyHtml || "";
     const customized = Boolean(data.customized);
     statusEl.textContent = customized ? "Customized" : "Default";
-    statusEl.className = customized ? "pill pill--ok" : "pill pill--info";
+    statusEl.className = customized ? "in-chip in-chip--ok pill pill--ok" : "in-chip in-chip--info pill pill--info";
     resetBtn.hidden = !customized;
   }
 
@@ -731,5 +732,42 @@ export const TOPBAR_CLIENT_JS = `(() => {
       if (e.matches) setOpen(false);
     });
   }
+})();
+`
+
+export const MODE_TOGGLE_CLIENT_JS = `(() => {
+  const btns = [...document.querySelectorAll("[data-indium-mode-toggle]")];
+  if (!btns.length) return;
+  const root = document.documentElement;
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  const favicon = document.querySelector('link[rel="icon"][href*="/icons/"]');
+
+  function syncLabels(mode) {
+    const label = mode === "light" ? "Dark mode" : "Light mode";
+    btns.forEach(b => {
+      b.textContent = label;
+      b.setAttribute("aria-pressed", String(mode === "light"));
+    });
+  }
+
+  function applyMode(next) {
+    root.dataset.indiumMode = next;
+    document.cookie = "indium_mode=" + encodeURIComponent(next) + "; Path=/; Max-Age=31536000; SameSite=Lax";
+    if (meta) meta.setAttribute("content", next === "light" ? "light" : "dark");
+    if (favicon) {
+      const base = favicon.getAttribute("href").split("?")[0];
+      favicon.setAttribute("href", next === "light" ? base + "?mode=light" : base);
+    }
+    syncLabels(next);
+  }
+
+  const current = root.dataset.indiumMode === "light" ? "light" : "dark";
+  syncLabels(current);
+  btns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      const cur = root.dataset.indiumMode === "light" ? "light" : "dark";
+      applyMode(cur === "light" ? "dark" : "light");
+    });
+  });
 })();
 `

@@ -21,3 +21,4 @@ Initialize a brand-new git repository inside an allowed scan directory with the 
 - **2026-12-26:** Restrict parent directory selection strictly to `SPEC_SCAN_DIRS` so creation stays contained inside sanctioned project roots ([ADR-0001](../../decisions/0001-zero-dependency-public-core-and-host-registry.md)).
 - **2026-12-26:** Scaffold `docs/ui/template.md` and starter concise-copy principles in every new repo automatically ([ADR-0010](../../decisions/0010-per-page-tab-and-component-ui-specs.md)).
 - **2026-12-29:** Materialize `vendor/<tool>` from the shared bare cache via `spec.tools.lock.json` instead of adding `.gitmodules` ([ADR-0013](../../decisions/0013-tool-lockfile-and-shared-bare-cache.md)).
+- **2026-12-29:** Adopt Indium `.in-select`, `.in-input`, `.in-check`, and `.in-btn--submit` controls plus updated `indium` defaults for personal repos ([ADR-0014](../../decisions/0014-adopt-indium-fleet-design-system.md)).

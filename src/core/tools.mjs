@@ -42,7 +42,7 @@ export const PERSONAL_TOOLS = {
     visibility: "private",
     defaultPersonal: true,
     defaultHackClub: false,
-    description: "Multi-palette design system, HTML/JS/Tailwind component specs, per-app palette views, and audit contracts (supersedes palette).",
+    description: "Indium fleet design system, multi-palette tokens, HTML/JS/Tailwind component specs, per-app palette views, and audit contracts (supersedes palette).",
   },
   palette: {
     id: "palette",

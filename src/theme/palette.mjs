@@ -1,6 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { execFileSync } from "node:child_process"
+import { pathToFileURL } from "node:url"
 import { SPEC_ROOT } from "../core/env.mjs"
 import { gitOut } from "../core/git.mjs"
 import { readToolsLock, syncTools } from "../core/tools.mjs"
@@ -35,6 +36,72 @@ export const SEMANTIC_PAIRINGS = [
   { name: "Custom badge ink on bg", fg: "--custom-ink", bg: "--custom-bg", min: 4.5 },
   { name: "Highlighted prose on hl-bg", fg: "--ink", bg: "--hl-bg", min: 4.5 },
 ]
+
+const EMPTY_FLEET_ICONS = Object.freeze({
+  available: false,
+  FLEET_ICON_SLUGS: Object.freeze([]),
+  getFleetIcon: () => null,
+  renderFleetIconSvg: () => "",
+  renderFleetFaviconSvg: () => "",
+})
+
+let cachedFleetIcons = null
+let cachedFleetIconsPath = null
+
+function resolveFleetIconsModulePath(specRoot = SPEC_ROOT) {
+  const candidates = [
+    path.join(specRoot, "vendor/design/exports/fleet-icons.mjs"),
+    path.resolve(specRoot, "../design/exports/fleet-icons.mjs"),
+  ]
+  for (const abs of candidates) {
+    if (fs.existsSync(abs)) return abs
+  }
+  return null
+}
+
+/**
+ * Loads shared fleet icon helpers from vendor/design when present, or returns a
+ * zero-SVG fallback when running without private vendor/design (e.g. Hack Club hosts).
+ */
+export async function loadFleetIcons(specRoot = SPEC_ROOT) {
+  const modPath = resolveFleetIconsModulePath(specRoot)
+  if (!modPath) return EMPTY_FLEET_ICONS
+  if (cachedFleetIcons && cachedFleetIconsPath === modPath) {
+    return cachedFleetIcons
+  }
+  try {
+    const mod = await import(pathToFileURL(modPath).href)
+    if (typeof mod.renderFleetIconSvg === "function" && typeof mod.getFleetIcon === "function") {
+      cachedFleetIcons = Object.freeze({
+        available: true,
+        FLEET_ICON_SLUGS: Object.freeze(Array.isArray(mod.FLEET_ICON_SLUGS) ? [...mod.FLEET_ICON_SLUGS] : []),
+        getFleetIcon: mod.getFleetIcon,
+        renderFleetIconSvg: mod.renderFleetIconSvg,
+        renderFleetFaviconSvg: typeof mod.renderFleetFaviconSvg === "function" ? mod.renderFleetFaviconSvg : () => "",
+      })
+      cachedFleetIconsPath = modPath
+      return cachedFleetIcons
+    }
+  } catch {
+    // Fall back gracefully when vendor/design exports cannot be loaded.
+  }
+  return EMPTY_FLEET_ICONS
+}
+
+export function getLoadedFleetIcons() {
+  return cachedFleetIcons || EMPTY_FLEET_ICONS
+}
+
+function readDesignConfig(specRoot) {
+  const cfgPath = path.join(specRoot, "design.config.json")
+  if (!fs.existsSync(cfgPath)) return {}
+  try {
+    const parsed = JSON.parse(fs.readFileSync(cfgPath, "utf8"))
+    return parsed && typeof parsed === "object" ? parsed : {}
+  } catch {
+    return {}
+  }
+}
 
 export function parsePaletteCss(cssText) {
   const tokens = {}
@@ -95,11 +162,44 @@ function resolveVarHex(vars, name, depth = 0) {
   return null
 }
 
-function buildPaletteSemanticVars(tokens) {
+function isIndiumPaletteName(paletteName) {
+  const clean = String(paletteName || "").trim().toLowerCase()
+  return clean === "indium" || clean === "indium-light"
+}
+
+function buildPaletteSemanticVars(tokens, { rolesJson = null, paletteName = "indy", appSlug = "spec" } = {}) {
   const raw = {}
   for (const [k, v] of Object.entries(tokens)) {
     raw[`--${k}`] = v
   }
+
+  const safeApp = /^[a-z0-9-]+$/i.test(String(appSlug || "")) ? String(appSlug).toLowerCase() : "spec"
+  if (isIndiumPaletteName(paletteName) && rolesJson && typeof rolesJson === "object") {
+    const out = { ...raw }
+    for (const [k, v] of Object.entries(rolesJson)) {
+      const key = k.startsWith("--") ? k : `--${k}`
+      const val = String(v || "").trim()
+      if (!val) continue
+      // Prevent self-referential var(--key) overwriting raw hex tokens in indium palettes.
+      if (val === `var(${key})` && raw[key]) {
+        out[key] = raw[key]
+      } else {
+        out[key] = val
+      }
+    }
+    const bgKey = `--bg-${safeApp}`
+    const accKey = `--acc-${safeApp}`
+    if (raw[bgKey]) out["--bg"] = `var(${bgKey})`
+    if (raw[accKey]) {
+      out["--accent"] = `var(${accKey})`
+      out["--focus-ring"] = `var(${accKey})`
+      out["--custom-border"] = `var(${accKey})`
+      out["--hl-flash"] = `var(${accKey})`
+    }
+    out["--border-subtle"] = "color-mix(in srgb, var(--ink) 9%, transparent)"
+    return out
+  }
+
   return {
     ...raw,
     "--bg": "var(--midnight)",
@@ -162,12 +262,22 @@ export function loadFallbackTheme(specRoot = SPEC_ROOT) {
   }
 }
 
-export function loadTheme(specRoot = SPEC_ROOT, { forceFallback = false, paletteName = "indy" } = {}) {
+export function loadTheme(specRoot = SPEC_ROOT, { forceFallback = false, paletteName = null } = {}) {
   if (!forceFallback) {
     const designDir = path.join(specRoot, "vendor/design")
-    const safePalette = /^[a-z0-9][a-z0-9-]*$/i.test(String(paletteName || "")) ? String(paletteName) : "indy"
+    const cfg = readDesignConfig(specRoot)
+    const appSlug = typeof cfg.app === "string" && /^[a-z0-9-]+$/i.test(cfg.app.trim())
+      ? cfg.app.trim().toLowerCase()
+      : "spec"
+    const requestedPalette = paletteName !== null && paletteName !== undefined && String(paletteName).trim()
+      ? String(paletteName).trim()
+      : (typeof cfg.palette === "string" && cfg.palette.trim()
+          ? cfg.palette.trim()
+          : (fs.existsSync(path.join(designDir, "palettes/indium/palette.css")) ? "indium" : "indy"))
+    const safePalette = /^[a-z0-9][a-z0-9-]*$/i.test(requestedPalette) ? requestedPalette : "indium"
     const designCssPath = path.join(designDir, "palettes", safePalette, "palette.css")
     const designJsonPath = path.join(designDir, "palettes", safePalette, "palette.json")
+    const designRolesPath = path.join(designDir, "palettes", safePalette, "roles.json")
     if (fs.existsSync(designCssPath)) {
       const cssRaw = fs.readFileSync(designCssPath, "utf8")
       const tokens = parsePaletteCss(cssRaw)
@@ -176,13 +286,23 @@ export function loadTheme(specRoot = SPEC_ROOT, { forceFallback = false, palette
         if (fs.existsSync(designJsonPath)) {
           try { jsonTokens = JSON.parse(fs.readFileSync(designJsonPath, "utf8")) } catch {}
         }
+        let rolesJson = null
+        if (fs.existsSync(designRolesPath)) {
+          try {
+            const parsedRoles = JSON.parse(fs.readFileSync(designRolesPath, "utf8"))
+            rolesJson = parsedRoles?.roles && typeof parsedRoles.roles === "object" ? parsedRoles.roles : parsedRoles
+          } catch {}
+        }
         const inSync =
           Object.keys(jsonTokens).length === 0 ||
           Object.entries(tokens).every(([k, v]) => String(jsonTokens[k] || "").toLowerCase() === v)
         const sha = gitOut(["rev-parse", "--short", "HEAD"], designDir) || null
+        const colorScheme = safePalette === "indium-light" ? "light" : "dark"
         return {
           mode: "polytroper-design",
           paletteName: safePalette,
+          appSlug,
+          colorScheme,
           source: DESIGN_REPO_URL,
           submoduleDir: designDir,
           cssPath: designCssPath,
@@ -191,7 +311,7 @@ export function loadTheme(specRoot = SPEC_ROOT, { forceFallback = false, palette
           jsonMatchesCss: inSync,
           colorCount: Object.keys(tokens).length,
           tokens,
-          semanticVars: buildPaletteSemanticVars(tokens),
+          semanticVars: buildPaletteSemanticVars(tokens, { rolesJson, paletteName: safePalette, appSlug }),
           cssRaw,
         }
       }
@@ -214,6 +334,8 @@ export function loadTheme(specRoot = SPEC_ROOT, { forceFallback = false, palette
         const sha = gitOut(["rev-parse", "--short", "HEAD"], submoduleDir) || null
         return {
           mode: "polytroper-palette",
+          appSlug,
+          colorScheme: "dark",
           source: PALETTE_REPO_URL,
           submoduleDir,
           cssPath,
@@ -222,7 +344,7 @@ export function loadTheme(specRoot = SPEC_ROOT, { forceFallback = false, palette
           jsonMatchesCss: inSync,
           colorCount: Object.keys(tokens).length,
           tokens,
-          semanticVars: buildPaletteSemanticVars(tokens),
+          semanticVars: buildPaletteSemanticVars(tokens, { paletteName: "indy", appSlug }),
           cssRaw,
         }
       }
@@ -238,7 +360,8 @@ export function renderThemeCss(theme = loadTheme()) {
   const lines = Object.entries(theme.semanticVars)
     .map(([name, val]) => `  ${name}: ${val};`)
     .join("\n")
-  return `:root {\n  color-scheme: dark;\n${lines}\n}`
+  const scheme = theme.colorScheme === "light" ? "light" : "dark"
+  return `:root {\n  color-scheme: ${scheme};\n${lines}\n}`
 }
 
 export function auditThemeContrast(theme = loadTheme()) {

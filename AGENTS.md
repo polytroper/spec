@@ -15,9 +15,9 @@
 
 ## Public Repository Hygiene (non-negotiable)
 
-- `polytroper/spec` is **public**. Never commit private host paths, personal emails, tokens, `~/.config/spec/projects.json`, or hex colors copied from `vendor/design/palettes/indy/palette.css` into tracked files.
-- `src/theme/fallback.css` must stay completely independent from `vendor/design/palettes/indy/palette.css` while passing all WCAG 2.1 AA contrast checks (`>= 4.5:1`).
-- `src/server/render.mjs` and `src/server/styles.mjs` must contain zero hardcoded hex colors.
+- `polytroper/spec` is **public**. Never commit private host paths, personal emails, tokens, `~/.config/spec/projects.json`, or hex colors copied from `vendor/design/palettes/{indium,indium-light,indy}/palette.css` into tracked files.
+- `src/theme/fallback.css` must stay completely independent from `vendor/design/palettes/{indium,indium-light,indy}/palette.css` while passing all WCAG 2.1 AA contrast checks (`>= 4.5:1`).
+- `src/server/render.mjs`, `src/server/styles.mjs`, `src/server/client.mjs`, `src/server/server.mjs`, and `src/server/project_handler.mjs` must contain zero hardcoded hex colors.
 - Repositories under `github.com/hackclub/` default to `ownership: "hackclub"`, `themePolicy: "project-custom"`, and `tools: ["spec"]`.
 
 ## Verifying

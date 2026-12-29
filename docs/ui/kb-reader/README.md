@@ -1,4 +1,4 @@
-<!-- sources: src/server/render.mjs, src/server/styles.mjs, src/server/client.mjs, src/server/project_handler.mjs, src/core/kb.mjs -->
+<!-- sources: src/server/render.mjs, src/server/styles.mjs, src/server/client.mjs, src/server/project_handler.mjs, src/core/kb.mjs, src/theme/fallback.css -->
 
 # KB Reader
 
@@ -36,6 +36,7 @@ Provide a calm, book-like 3-column reading environment for markdown documentatio
 - **2026-12-27:** Move AI endpoints (`raw markdown`, `index.json`, `llms.txt`, `comments.json`) from the above-`<h1>` bar into a collapsible `<details class="dev-drawer kb-dev-drawer">` below the article prose so reading starts immediately at the document heading.
 - **2026-12-27:** Move `base.md` out of the embedded `/spec/` topbar into the collapsed **Artifacts** disclosure (`<details class="dev-drawer kb-dev-drawer">` with summary `Artifacts`) alongside `raw markdown`, `index.json`, `llms.txt`, and `comments.json`, omit empty `<nav class="topbar__right">` in embedded mode, remove stale `.kb-ai-bar` styles, align sticky offsets to `61px`, and raise desktop KB interactive control minimums from `36–38px` to `40px` (`44px` under `<= 640px` and `pointer: coarse`).
 - **2026-12-27:** Move embedded KB routes to canonical single-slash `/~spec/` (with `301` redirect from `/~/spec*`, encoded tilde fix `/^\/%7e/i`, and embedded `spec.indy.rip/~spec/` alongside central `/spec/`) ([ADR-0012](../../decisions/0012-tilde-prefixed-in-project-tool-routes.md)).
+- **2026-12-29:** Adopt Indium `.in-tree` / `.in-tree-link` / `.in-prose-doc` / `.in-diagram-slab` / quiet horizontal-only `.in-table` styling and self-contained `src/theme/fallback.css` rendering whenever `/~design` is absent on embedded hosts (including Hack Club repos like `manimator` and `spec dev`) so `/~spec/` emits zero `/~design/*` 404s ([ADR-0014](../../decisions/0014-adopt-indium-fleet-design-system.md)).
 
 ## Screenshots
 

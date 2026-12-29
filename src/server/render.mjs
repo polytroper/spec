@@ -1,29 +1,95 @@
 // Zero hardcoded hex colors allowed in this file.
-// All styling comes from renderThemeCss(theme) + SPEC_STYLES.
-import { escapeAttr, escapeHtml } from "../core/markdown.mjs"
+// All styling comes from Indium (/~design/indium.css + /~design/tokens.css),
+// or self-contained src/theme/fallback.css when /~design is absent on the host.
+import { SPEC_ROOT } from "../core/env.mjs"
 import { docHref, formatDocLabel, formatNavLabel } from "../core/kb.mjs"
+import { escapeAttr, escapeHtml } from "../core/markdown.mjs"
 import { resolveProjectToolLinks } from "../core/tools.mjs"
-import { renderThemeCss } from "../theme/palette.mjs"
+import { getLoadedFleetIcons, loadFallbackTheme } from "../theme/palette.mjs"
+import {
+  BASE_SPEC_CLIENT_JS,
+  FLEET_FILTER_JS,
+  KB_CLIENT_JS,
+  MODE_TOGGLE_CLIENT_JS,
+  SETUP_CLIENT_JS,
+  TOPBAR_CLIENT_JS,
+} from "./client.mjs"
 import { SPEC_STYLES } from "./styles.mjs"
-import { BASE_SPEC_CLIENT_JS, FLEET_FILTER_JS, KB_CLIENT_JS, SETUP_CLIENT_JS, TOPBAR_CLIENT_JS } from "./client.mjs"
 
-function renderShell({ title, body, theme, script = "" }) {
-  const themeCss = renderThemeCss(theme)
-  const scripts = [body.includes("data-nav-toggle") ? TOPBAR_CLIENT_JS : "", script].filter(Boolean).join("\n")
+function normalizeMode(mode) {
+  const clean = String(mode || "dark").trim().toLowerCase()
+  if (clean === "light" || clean === "auto") return clean
+  return "dark"
+}
+
+function isPersonalFleetSlug(slug, ownership = "personal") {
+  const clean = String(slug || "").trim().toLowerCase()
+  if (!clean || clean === "manimator" || ownership === "hackclub") return false
+  const icons = getLoadedFleetIcons()
+  return Boolean(icons.available && icons.getFleetIcon(clean))
+}
+
+function renderMonogramHtml({ slug = null, ownership = "personal", fallbackLabel = "S", className = "" } = {}) {
+  const cls = ["in-monogram", className].filter(Boolean).join(" ")
+  if (isPersonalFleetSlug(slug, ownership)) {
+    const clean = String(slug).trim().toLowerCase()
+    const svg = getLoadedFleetIcons().renderFleetIconSvg(clean, { size: 18 })
+    if (svg) {
+      return `<span class="${escapeAttr(cls)}" data-card-icon="${escapeAttr(clean)}" aria-hidden="true">${svg}</span>`
+    }
+  }
+  const initial = String(fallbackLabel || slug || "S").trim().slice(0, 1).toUpperCase() || "S"
+  const monoAttr = slug ? ` data-card-monogram="${escapeAttr(String(slug).trim().toLowerCase())}"` : ""
+  return `<span class="${escapeAttr(`${cls} in-monogram--neutral`)}"${monoAttr} aria-hidden="true">${escapeHtml(initial)}</span>`
+}
+
+function renderShell({
+  title,
+  body,
+  theme,
+  script = "",
+  mode = "dark",
+  designAssetsBase = "/~design",
+  specRoot = SPEC_ROOT,
+}) {
+  const safeMode = normalizeMode(mode)
+  const colorSchemeMeta = safeMode === "light" ? "light" : safeMode === "auto" ? "dark light" : "dark"
+  const cleanBase = designAssetsBase ? String(designAssetsBase).replace(/\/+$/, "") : null
+  const headLinks = cleanBase
+    ? [
+        `<link rel="icon" type="image/svg+xml" href="${escapeAttr(`${cleanBase}/icons/spec-favicon.svg${safeMode === "light" ? "?mode=light" : ""}`)}">`,
+        `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/inter/f0.woff2`)}" crossorigin>`,
+        `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/inter/f1.woff2`)}" crossorigin>`,
+        `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/inter/f2.woff2`)}" crossorigin>`,
+        `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/inter/f3.woff2`)}" crossorigin>`,
+        `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/schibsted-grotesk/f2.woff2`)}" crossorigin>`,
+        `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/jetbrains-mono/f0.woff2`)}" crossorigin>`,
+        `<link rel="stylesheet" href="${escapeAttr(`${cleanBase}/tokens.css`)}">`,
+        `<link rel="stylesheet" href="${escapeAttr(`${cleanBase}/indium.css`)}">`,
+      ].join("\n  ")
+    : ""
+  const fallbackCss = cleanBase ? "" : `${loadFallbackTheme(specRoot).cssRaw.trim()}\n`
+  const scripts = [
+    body.includes("data-nav-toggle") ? TOPBAR_CLIENT_JS : "",
+    body.includes("data-indium-mode-toggle") ? MODE_TOGGLE_CLIENT_JS : "",
+    script,
+  ].filter(Boolean).join("\n")
   const scriptTag = scripts ? `<script>${scripts}</script>` : ""
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-indium-app="spec" data-indium-mode="${escapeAttr(safeMode)}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="${escapeAttr(colorSchemeMeta)}">
   <title>${escapeHtml(title)}</title>
-  <style>${themeCss}\n${SPEC_STYLES}</style>
+  ${headLinks ? `${headLinks}\n  ` : ""}<style>${fallbackCss}${SPEC_STYLES}</style>
   <noscript><style>.topbar__inner--collapsible .topbar__right{display:flex!important}.topbar__toggle{display:none!important}</style></noscript>
 </head>
-<body>
+<body class="in-app">
   <a class="skip-link" href="#main">Skip to main content</a>
-  ${body}
+  <div class="in-app-shell in-shell">
+    ${body}
+  </div>
   ${scriptTag}
 </body>
 </html>
@@ -60,16 +126,27 @@ function formatKbPageTitle(doc, project) {
   return `${docTitle} · ${projName} · spec`
 }
 
-function renderTopbar({ brandHref = "/", brandLabel = "spec", brandTrail = null, centralMode = true, rightLinks = [], toolkitLinks = [], showSignOut = false }) {
+function renderTopbar({
+  brandHref = "/",
+  brandLabel = "spec",
+  brandSlug = "spec",
+  brandOwnership = "personal",
+  brandTrail = null,
+  centralMode = true,
+  rightLinks = [],
+  toolkitLinks = [],
+  showSignOut = false,
+}) {
   const linksHtml = rightLinks
     .map(l => {
-      const cls = l.accent ? "nav-link nav-link--accent" : "nav-link"
-      return `<a class="${cls}" href="${escapeAttr(l.href)}">${escapeHtml(l.label)}</a>`
+      const cls = `in-nav-item nav-link${l.active ? " is-active" : ""}`
+      const cur = l.active ? ' aria-current="page"' : ""
+      return `<a class="${cls}"${cur} href="${escapeAttr(l.href)}">${escapeHtml(l.label)}</a>`
     })
     .join("")
   const toolkitMenuHtml =
     centralMode && Array.isArray(toolkitLinks) && toolkitLinks.length > 0
-      ? `<details class="toolkit-menu"><summary class="nav-link toolkit-menu__toggle">Tools</summary><div class="toolkit-menu__list">${toolkitLinks
+      ? `<details class="toolkit-menu"><summary class="in-nav-item nav-link toolkit-menu__toggle">Tools</summary><div class="in-panel toolkit-menu__list">${toolkitLinks
           .map(
             l =>
               `<a class="toolkit-menu__item" href="${escapeAttr(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label)} ↗</a>`
@@ -77,25 +154,30 @@ function renderTopbar({ brandHref = "/", brandLabel = "spec", brandTrail = null,
           .join("")}</div></details>`
       : ""
   const signOutHtml = showSignOut
-    ? `<form class="topbar-form" method="post" action="/~auth/logout"><button type="submit" class="nav-link nav-link--btn">Sign out</button></form>`
+    ? `<form class="topbar-form" method="post" action="/~auth/logout"><button type="submit" class="in-btn in-btn--ghost in-btn--sm nav-link nav-link--btn">Sign out</button></form>`
     : ""
   const navAria = centralMode ? "Primary navigation" : "Knowledgebase navigation"
   const navContent = `${linksHtml}${toolkitMenuHtml}${signOutHtml}`
   const navHtml = navContent
-    ? `\n    <nav id="topbar-nav" class="topbar__right" aria-label="${navAria}">${navContent}</nav>`
+    ? `\n    <nav id="topbar-nav" class="in-nav topbar__right" aria-label="${navAria}">${navContent}</nav>`
     : ""
+  const monogramHtml = renderMonogramHtml({
+    slug: centralMode ? "spec" : brandSlug,
+    ownership: centralMode ? "personal" : brandOwnership,
+    fallbackLabel: brandLabel,
+  })
   const brandHtml = brandTrail?.label
-    ? `<div class="brand-group"><a class="brand" href="${escapeAttr(brandHref)}"><span class="brand__mark" aria-hidden="true">◆</span><span>${escapeHtml(brandLabel)}</span></a><span class="brand__sep" aria-hidden="true">${escapeHtml(brandTrail.sep || "·")}</span>${
+    ? `<div class="brand-group"><a class="brand in-brand" href="${escapeAttr(brandHref)}">${monogramHtml}<span class="brand__label">${escapeHtml(brandLabel)}</span></a><span class="brand__sep" aria-hidden="true">${escapeHtml(brandTrail.sep || "·")}</span>${
         brandTrail.href
           ? `<a class="brand brand--sub" href="${escapeAttr(brandTrail.href)}">${escapeHtml(brandTrail.label)}</a>`
           : `<span class="brand brand--sub">${escapeHtml(brandTrail.label)}</span>`
       }</div>`
-    : `<a class="brand" href="${escapeAttr(brandHref)}"><span class="brand__mark" aria-hidden="true">◆</span><span>${escapeHtml(brandLabel)}</span></a>`
+    : `<a class="brand in-brand" href="${escapeAttr(brandHref)}">${monogramHtml}<span class="brand__label">${escapeHtml(brandLabel)}</span></a>`
   const collapsible = rightLinks.length + (toolkitMenuHtml ? 1 : 0) + (showSignOut ? 1 : 0) > 1
   const toggleHtml = collapsible
-    ? `<button type="button" class="topbar__toggle" aria-expanded="false" aria-controls="topbar-nav" data-nav-toggle>Menu</button>`
+    ? `<button type="button" class="in-btn in-btn--sm topbar__toggle" aria-expanded="false" aria-controls="topbar-nav" data-nav-toggle>Menu</button>`
     : ""
-  return `<header class="topbar">
+  return `<header class="topbar in-topbar">
   <div class="topbar__inner${collapsible ? " topbar__inner--collapsible" : ""}" data-topbar>
     <div class="topbar__bar">
       <div class="topbar__left">
@@ -105,6 +187,12 @@ function renderTopbar({ brandHref = "/", brandLabel = "spec", brandTrail = null,
     </div>${navHtml}
   </div>
 </header>`
+}
+
+function renderModeToggleButton(mode = "dark") {
+  const safeMode = normalizeMode(mode)
+  const label = safeMode === "light" ? "Dark mode" : "Light mode"
+  return `<button type="button" class="in-btn in-btn--ghost in-btn--sm" data-indium-mode-toggle aria-pressed="${safeMode === "light" ? "true" : "false"}">${label}</button>`
 }
 
 function countTreeDocs(nodes = []) {
@@ -129,25 +217,37 @@ function renderTreeNode(node, { currentPath, openCounts, basePath, depth = 0 }) 
       ? (() => {
           const isCur = currentPath === node.indexDoc
           const count = openCounts[node.indexDoc] || 0
-          const badge = count > 0 ? `<span class="kb__badge">${count}</span>` : ""
-          return `<div class="kb__nav-item"><a class="kb__link kb__link--guide kb__link--index${isCur ? " is-current" : ""}" href="${escapeAttr(docHref(basePath, node.indexDoc))}" style="--d:${depth + 1}"><span>Overview</span>${badge}</a></div>`
+          const badge = count > 0 ? `<span class="in-badge in-badge--warn kb__badge">${count}</span>` : ""
+          const curAttr = isCur ? ' aria-current="page"' : ""
+          return `<div class="kb__nav-item"><a class="in-tree-link kb__link kb__link--guide kb__link--index${isCur ? " is-active is-current" : ""}"${curAttr} href="${escapeAttr(docHref(basePath, node.indexDoc))}" style="--d:${depth + 1}"><span>Overview</span>${badge}</a></div>`
         })()
       : ""
     const kids = node.children
       .map(ch => renderTreeNode(ch, { currentPath, openCounts, basePath, depth: depth + 1 }))
       .join("")
-    return `<details class="kb__dir"${openAttr}>
+    return `<details class="in-tree-group kb__dir"${openAttr}>
       <summary class="kb__dir-head" style="--d:${depth}"><span class="kb__dir-name">${escapeHtml(formatNavLabel(node.name))}</span></summary>
       ${indexHtml}${kids}
     </details>`
   }
   const isCur = currentPath === node.docPath
   const count = openCounts[node.docPath] || 0
-  const badge = count > 0 ? `<span class="kb__badge">${count}</span>` : ""
-  return `<div class="kb__nav-item"><a class="kb__link kb__link--guide${isCur ? " is-current" : ""}" href="${escapeAttr(docHref(basePath, node.docPath))}" style="--d:${depth}"><span>${escapeHtml(formatDocLabel(node.name))}</span>${badge}</a></div>`
+  const badge = count > 0 ? `<span class="in-badge in-badge--warn kb__badge">${count}</span>` : ""
+  const curAttr = isCur ? ' aria-current="page"' : ""
+  return `<div class="kb__nav-item"><a class="in-tree-link kb__link kb__link--guide${isCur ? " is-active is-current" : ""}"${curAttr} href="${escapeAttr(docHref(basePath, node.docPath))}" style="--d:${depth}"><span>${escapeHtml(formatDocLabel(node.name))}</span>${badge}</a></div>`
 }
 
-export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = null, toolkitLinks = [], version = "0.1.0" }) {
+export function renderFleetHtml({
+  projects = [],
+  theme,
+  cfStatus = null,
+  auth = null,
+  toolkitLinks = [],
+  version = "0.1.0",
+  mode = "dark",
+  designAssetsBase = "/~design",
+  specRoot = SPEC_ROOT,
+}) {
   const rightLinks = [
     { href: "/base", label: "Base spec" },
     { href: "/setup", label: "+ Setup" },
@@ -156,7 +256,7 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = 
     ? projects
         .map(p => {
           const base = `/${encodeURIComponent(p.slug)}/`
-          const ownerCls = p.ownership === "hackclub" ? "pill--custom" : "pill--info"
+          const ownerCls = p.ownership === "hackclub" ? "in-chip--warn pill--custom" : "in-chip--info pill--info"
           const toolLinks = p.toolLinks || resolveProjectToolLinks(p)
           const toolsPills = (p.tools || [])
             .map(t => {
@@ -164,56 +264,65 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = 
               if (bridge?.href) {
                 const extAttrs = bridge.external ? ' target="_blank" rel="noopener noreferrer"' : ""
                 const extIcon = bridge.external ? ' <span class="tool-link__icon" aria-hidden="true">↗</span>' : ""
-                return `<a class="pill tool-link" data-tool-bridge="${escapeAttr(t)}" href="${escapeAttr(bridge.href)}"${extAttrs} aria-label="${escapeAttr(bridge.ariaLabel)}">${escapeHtml(t)}${extIcon}</a>`
+                return `<a class="in-btn in-btn--sm pill tool-link" data-tool-bridge="${escapeAttr(t)}" href="${escapeAttr(bridge.href)}"${extAttrs} aria-label="${escapeAttr(bridge.ariaLabel)}">${escapeHtml(t)}${extIcon}</a>`
               }
-              return `<span class="pill">${escapeHtml(t)}</span>`
+              return `<span class="in-chip pill">${escapeHtml(t)}</span>`
             })
             .join("")
           const openBadge =
             p.openCommentsCount > 0
-              ? `<span class="pill pill--warn">${p.openCommentsCount} open</span>`
-              : `<span class="pill pill--ok">${p.totalDocs} doc${p.totalDocs === 1 ? "" : "s"}</span>`
+              ? `<span class="in-chip in-chip--warn pill pill--warn"><span class="in-signal-dot" aria-hidden="true"></span>${p.openCommentsCount} open</span>`
+              : `<span class="in-chip in-chip--ok pill pill--ok"><span class="in-signal-dot" aria-hidden="true"></span>${p.totalDocs} doc${p.totalDocs === 1 ? "" : "s"}</span>`
           const previewsHtml =
             Array.isArray(p.devPreviews) && p.devPreviews.length
               ? `<div class="card__previews">${p.devPreviews
                   .map(
                     d =>
-                      `<a class="pill pill--ok dev-preview-link" href="${escapeAttr(d.url)}" target="_blank" rel="noopener noreferrer">dev: ${escapeHtml(d.branch)} ↗</a>`
+                      `<a class="in-btn in-btn--sm pill pill--ok dev-preview-link" href="${escapeAttr(d.url)}" target="_blank" rel="noopener noreferrer">dev: ${escapeHtml(d.branch)} ↗</a>`
                   )
                   .join("")}</div>`
               : ""
-          return `<article class="card" data-project-card>
+          const monogram = renderMonogramHtml({
+            slug: p.slug,
+            ownership: p.ownership,
+            fallbackLabel: p.name || p.slug,
+            className: "card__monogram",
+          })
+          return `<article class="in-panel card" data-project-card>
             <div class="card__head">
-              <h3 class="card__title">${escapeHtml(p.name)}</h3>
+              <div class="card__identity">
+                ${monogram}
+                <h3 class="in-heading card__title">${escapeHtml(p.name)}</h3>
+              </div>
               ${openBadge}
             </div>
-            <p class="card__desc">${escapeHtml(p.description || "Project knowledgebase and ADR index.")}</p>
+            <p class="in-muted card__desc">${escapeHtml(p.description || "Project knowledgebase and ADR index.")}</p>
             <div class="card__meta">
-              <span class="pill ${ownerCls}">${escapeHtml(p.ownership)}</span>
+              <span class="in-chip ${ownerCls} pill">${escapeHtml(p.ownership)}</span>
               ${toolsPills}
             </div>
             ${previewsHtml}
             <div class="card__links">
-              <a class="btn btn--primary btn-primary card__cta" href="${escapeAttr(base)}" aria-label="${escapeAttr(`Open ${p.name} KB`)}">Open KB</a>
+              <a class="in-btn card__cta" href="${escapeAttr(base)}" aria-label="${escapeAttr(`Open ${p.name} KB`)}">Open KB</a>
             </div>
           </article>`
         })
         .join("\n")
-    : `<div class="empty-state">No projects registered yet. Use + Setup in the navigation bar to create or onboard a repository.</div>`
+    : `<div class="in-empty empty-state">No projects registered yet. Use + Setup in the navigation bar to create or onboard a repository.</div>`
 
   const themeBadge =
     theme.mode === "polytroper-design"
-      ? `<span class="pill pill--ok">design: polytroper/design (${escapeHtml(theme.paletteName || "indy")})</span>`
+      ? `<span class="in-chip in-chip--ok pill pill--ok">design: polytroper/design (${escapeHtml(theme.paletteName || "indium")})</span>`
       : theme.mode === "polytroper-palette"
-        ? `<span class="pill pill--ok">palette: polytroper/palette</span>`
-        : `<span class="pill pill--info">theme: neutral fallback</span>`
+        ? `<span class="in-chip in-chip--ok pill pill--ok">palette: polytroper/palette</span>`
+        : `<span class="in-chip in-chip--info pill pill--info">theme: neutral fallback</span>`
   const authBadge = cfStatus?.oidcEnabled
-    ? `<span class="pill pill--ok">auth: OIDC</span>`
+    ? `<span class="in-chip in-chip--ok pill pill--ok">auth: OIDC</span>`
     : cfStatus?.authUrlEnabled
-      ? `<span class="pill pill--ok">auth: delegated</span>`
+      ? `<span class="in-chip in-chip--ok pill pill--ok">auth: delegated</span>`
       : cfStatus?.accessEnabled
-        ? `<span class="pill pill--ok">auth: Cloudflare JWT</span>`
-        : `<span class="pill pill--info">auth: ${escapeHtml(cfStatus?.authMode || "local")}</span>`
+        ? `<span class="in-chip in-chip--ok pill pill--ok">auth: Cloudflare JWT</span>`
+        : `<span class="in-chip in-chip--info pill pill--info">auth: ${escapeHtml(cfStatus?.authMode || "local")}</span>`
   const projectFeedsHtml = projects.length
     ? `<div class="dev-drawer__group">
         <span class="dev-drawer__label">Project feeds</span>
@@ -227,31 +336,34 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = 
     : ""
 
   const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc") })}
-<main id="main" tabindex="-1" class="page-shell">
-  <section class="hero">
+<main id="main" tabindex="-1" class="in-body page-shell">
+  <section class="in-panel in-panel--focal hero">
     <div>
-      <h1 class="hero__title">spec knowledgebase console</h1>
-      <p class="hero__sub">Project specs, ADRs, and review notes.</p>
+      <h1 class="in-heading hero__title">spec knowledgebase console</h1>
+      <p class="in-muted hero__sub">Project specs, ADRs, and review notes.</p>
     </div>
     <div class="hero__actions">
-      <span class="pill pill--info">${projects.length} project${projects.length === 1 ? "" : "s"}</span>
+      <span class="in-chip in-chip--info pill pill--info">${projects.length} project${projects.length === 1 ? "" : "s"}</span>
     </div>
   </section>
 
   <div class="section-head">
-    <h2>Registered projects</h2>
+    <h2 class="in-heading">Registered projects</h2>
     <div class="search-box">
-      <label class="sr-only" for="fleet-filter">Filter projects</label>
-      <input id="fleet-filter" class="input" type="search" placeholder="Filter projects...">
+      <label class="in-sr-only sr-only" for="fleet-filter">Filter projects</label>
+      <input id="fleet-filter" class="in-input input" type="search" placeholder="Filter projects...">
     </div>
   </div>
-  <div class="card-grid">${cardsHtml}</div>
+  <div class="in-card-grid card-grid">${cardsHtml}</div>
 
   <footer class="site-footer">
-    <span class="site-footer__brand">spec v${escapeHtml(version)}</span>
+    <div class="site-footer__left">
+      <span class="site-footer__brand">spec v${escapeHtml(version)}</span>
+      ${renderModeToggleButton(mode)}
+    </div>
     <details class="dev-drawer">
-      <summary class="dev-drawer__toggle">Developer &amp; AI endpoints</summary>
-      <div class="dev-drawer__body">
+      <summary class="in-btn in-btn--ghost in-btn--sm dev-drawer__toggle">Developer &amp; AI endpoints</summary>
+      <div class="in-panel dev-drawer__body">
         <div class="dev-drawer__group">
           <span class="dev-drawer__label">Runtime</span>
           <div class="dev-drawer__items">${themeBadge}${authBadge}</div>
@@ -274,10 +386,27 @@ export function renderFleetHtml({ projects = [], theme, cfStatus = null, auth = 
     body,
     theme,
     script: FLEET_FILTER_JS,
+    mode,
+    designAssetsBase,
+    specRoot,
   })
 }
 
-export function renderKbHtml({ project, tree, doc, basePath = "/~spec", centralMode = false, appHref = "/", theme, devPreviews = [], auth = null, toolkitLinks = [] }) {
+export function renderKbHtml({
+  project,
+  tree,
+  doc,
+  basePath = "/~spec",
+  centralMode = false,
+  appHref = "/",
+  theme,
+  devPreviews = [],
+  auth = null,
+  toolkitLinks = [],
+  mode = "dark",
+  designAssetsBase = null,
+  specRoot = SPEC_ROOT,
+}) {
   const bp = basePath.replace(/\/+$/, "")
   const homeHref = `${bp}/`
   const resolvedAppHref = centralMode ? null : normalizeAppHref(appHref)
@@ -291,8 +420,9 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~spec", centralM
       const label = p === "README.md" ? "Overview" : formatDocLabel(p)
       const isCur = p === currentPath
       const count = openCounts[p] || 0
-      const badge = count > 0 ? `<span class="kb__badge">${count}</span>` : ""
-      return `<div class="kb__nav-item"><a class="kb__link${isCur ? " is-current" : ""}" href="${escapeAttr(docHref(bp, p))}"><span>${escapeHtml(label)}</span>${badge}</a></div>`
+      const badge = count > 0 ? `<span class="in-badge in-badge--warn kb__badge">${count}</span>` : ""
+      const curAttr = isCur ? ' aria-current="page"' : ""
+      return `<div class="kb__nav-item"><a class="in-tree-link kb__link${isCur ? " is-active is-current" : ""}"${curAttr} href="${escapeAttr(docHref(bp, p))}"><span>${escapeHtml(label)}</span>${badge}</a></div>`
     })
     .join("")
 
@@ -306,14 +436,15 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~spec", centralM
       ? (() => {
           const isCur = currentPath === tree.guidesIndex
           const count = openCounts[tree.guidesIndex] || 0
-          const badge = count > 0 ? `<span class="kb__badge">${count}</span>` : ""
-          return `<div class="kb__nav-item"><a class="kb__link kb__link--guide kb__link--index${isCur ? " is-current" : ""}" href="${escapeAttr(docHref(bp, tree.guidesIndex))}" style="--d:0"><span>Overview</span>${badge}</a></div>`
+          const badge = count > 0 ? `<span class="in-badge in-badge--warn kb__badge">${count}</span>` : ""
+          const curAttr = isCur ? ' aria-current="page"' : ""
+          return `<div class="kb__nav-item"><a class="in-tree-link kb__link kb__link--guide kb__link--index${isCur ? " is-active is-current" : ""}"${curAttr} href="${escapeAttr(docHref(bp, tree.guidesIndex))}" style="--d:0"><span>Overview</span>${badge}</a></div>`
         })()
       : ""
     const items = (tree.guides || [])
       .map(n => renderTreeNode(n, { currentPath, openCounts, basePath: bp, depth: 0 }))
       .join("")
-    guidesHtml = `<details class="kb__dgroup"${openAttr}>
+    guidesHtml = `<details class="in-tree-group kb__dgroup"${openAttr}>
       <summary class="kb__group kb__dgroup-head">Interface guides <span class="kb__group-n">${guidesCount}</span></summary>
       ${indexHtml}${items}
     </details>`
@@ -329,14 +460,15 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~spec", centralM
         ? (() => {
             const isCur = currentPath === sec.indexDoc
             const count = openCounts[sec.indexDoc] || 0
-            const badge = count > 0 ? `<span class="kb__badge">${count}</span>` : ""
-            return `<div class="kb__nav-item"><a class="kb__link kb__link--guide kb__link--index${isCur ? " is-current" : ""}" href="${escapeAttr(docHref(bp, sec.indexDoc))}" style="--d:0"><span>Overview</span>${badge}</a></div>`
+            const badge = count > 0 ? `<span class="in-badge in-badge--warn kb__badge">${count}</span>` : ""
+            const curAttr = isCur ? ' aria-current="page"' : ""
+            return `<div class="kb__nav-item"><a class="in-tree-link kb__link kb__link--guide kb__link--index${isCur ? " is-active is-current" : ""}"${curAttr} href="${escapeAttr(docHref(bp, sec.indexDoc))}" style="--d:0"><span>Overview</span>${badge}</a></div>`
           })()
         : ""
       const items = sec.children
         .map(ch => renderTreeNode(ch, { currentPath, openCounts, basePath: bp, depth: 0 }))
         .join("")
-      return `<details class="kb__dgroup"${openAttr}>
+      return `<details class="in-tree-group kb__dgroup"${openAttr}>
       <summary class="kb__group kb__dgroup-head">${escapeHtml(formatNavLabel(sec.name))} <span class="kb__group-n">${secCount}</span></summary>
       ${indexHtml}${items}
     </details>`
@@ -350,21 +482,22 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~spec", centralM
       .map(p => {
         const isCur = p === currentPath
         const count = openCounts[p] || 0
-        const badge = count > 0 ? `<span class="kb__badge">${count}</span>` : ""
+        const badge = count > 0 ? `<span class="in-badge in-badge--warn kb__badge">${count}</span>` : ""
         const isIndex = p === "decisions/README.md"
         const label = isIndex ? "Overview" : formatDocLabel(p)
-        const cls = isIndex ? "kb__link kb__link--adr kb__link--index" : "kb__link kb__link--adr"
-        return `<div class="kb__nav-item"><a class="${cls}${isCur ? " is-current" : ""}" href="${escapeAttr(docHref(bp, p))}"><span>${escapeHtml(label)}</span>${badge}</a></div>`
+        const cls = isIndex ? "in-tree-link kb__link kb__link--adr kb__link--index" : "in-tree-link kb__link kb__link--adr"
+        const curAttr = isCur ? ' aria-current="page"' : ""
+        return `<div class="kb__nav-item"><a class="${cls}${isCur ? " is-active is-current" : ""}"${curAttr} href="${escapeAttr(docHref(bp, p))}"><span>${escapeHtml(label)}</span>${badge}</a></div>`
       })
       .join("")
-    decisionsHtml = `<details class="kb__dgroup"${openAttr}>
+    decisionsHtml = `<details class="in-tree-group kb__dgroup"${openAttr}>
       <summary class="kb__group kb__dgroup-head">Decisions <span class="kb__group-n">${tree.decisions.length}</span></summary>
       ${items}
     </details>`
   }
 
   const crumbsHtml = doc?.breadcrumbs?.length
-    ? `<nav class="kb__crumbs" aria-label="Breadcrumb">
+    ? `<nav class="in-breadcrumb kb__crumbs" aria-label="Breadcrumb">
         <a href="${escapeAttr(homeHref)}">KB</a>
         ${doc.breadcrumbs
           .map(c => `<span class="kb__crumb-sep" aria-hidden="true">/</span><a href="${escapeAttr(c.href)}">${escapeHtml(formatNavLabel(c.name))}</a>`)
@@ -380,8 +513,8 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~spec", centralM
     { href: centralMode ? "/base.md" : `${bp}/base.md`, label: "base.md" },
   ]
   const devDrawerHtml = `<details class="dev-drawer kb-dev-drawer">
-    <summary class="dev-drawer__toggle">Artifacts</summary>
-    <div class="dev-drawer__body">
+    <summary class="in-btn in-btn--ghost in-btn--sm dev-drawer__toggle">Artifacts</summary>
+    <div class="in-panel dev-drawer__body">
       <div class="dev-drawer__group">
         <span class="dev-drawer__label">Endpoints</span>
         <div class="dev-drawer__items">${devLinks
@@ -397,7 +530,7 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~spec", centralM
     ${devPreviews
       .map(
         d =>
-          `<a class="pill pill--ok dev-preview-link" href="${escapeAttr(d.url)}" target="_blank" rel="noopener noreferrer">dev: ${escapeHtml(d.branch)} ↗</a>`
+          `<a class="in-btn in-btn--sm pill pill--ok dev-preview-link" href="${escapeAttr(d.url)}" target="_blank" rel="noopener noreferrer">dev: ${escapeHtml(d.branch)} ↗</a>`
       )
       .join("")}
   </div>`
@@ -423,7 +556,7 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~spec", centralM
         ? formatDocLabel(currentPath)
         : project.name)
   const totalDocs = Number(tree?.totalDocs) || 0
-  const navCountBadge = totalDocs > 0 ? `<span class="pill kb__nav-toggle__count">${totalDocs}</span>` : ""
+  const navCountBadge = totalDocs > 0 ? `<span class="in-badge kb__nav-toggle__count">${totalDocs}</span>` : ""
 
   const isSelfSpec = centralMode
     ? String(project.slug || "").toLowerCase() === "spec"
@@ -439,18 +572,19 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~spec", centralM
   const body = `${renderTopbar({
     brandHref,
     brandLabel,
+    brandSlug: project.slug,
+    brandOwnership: project.ownership,
     brandTrail,
     centralMode,
     rightLinks,
     toolkitLinks,
     showSignOut: Boolean(centralMode && auth?.mode === "oidc"),
   })}
-<div class="kb-shell" data-kb-root data-doc-path="${escapeAttr(currentPath || "README.md")}" data-base-path="${escapeAttr(bp)}">
-  <aside class="kb__nav" data-kb-nav>
+<div class="in-body kb-shell" data-kb-root data-doc-path="${escapeAttr(currentPath || "README.md")}" data-base-path="${escapeAttr(bp)}">
+  <aside class="in-panel kb__nav" data-kb-nav>
     <div class="kb__nav-bar">
-      <button type="button" class="kb__nav-toggle" aria-expanded="false" aria-controls="kb-nav-panel" data-kb-nav-toggle>
+      <button type="button" class="in-btn kb__nav-toggle" aria-expanded="false" aria-controls="kb-nav-panel" data-kb-nav-toggle>
         <span class="kb__nav-toggle__label">
-          <span class="brand__mark" aria-hidden="true">◆</span>
           <span class="kb__nav-toggle__title">Docs</span>
           <span class="kb__nav-toggle__sep" aria-hidden="true">/</span>
           <span class="kb__nav-toggle__current">${escapeHtml(currentNavLabel)}</span>
@@ -463,12 +597,14 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~spec", centralM
     </div>
     <div id="kb-nav-panel" class="kb__nav-panel" data-kb-nav-panel>
       <div class="kb__filter">
-        <label class="sr-only" for="kb-nav-filter">Filter docs</label>
-        <input id="kb-nav-filter" class="input" type="search" placeholder="Filter docs..." data-kb-filter>
+        <label class="in-sr-only sr-only" for="kb-nav-filter">Filter docs</label>
+        <input id="kb-nav-filter" class="in-input in-input--sm input" type="search" placeholder="Filter docs..." data-kb-filter>
       </div>
-      <nav class="kb__tree" aria-label="Documents">
-        <div class="kb__group">Docs</div>
-        ${topLinks}
+      <nav class="in-tree kb__tree" aria-label="Documents">
+        <div class="in-tree-group">
+          <div class="in-tree-heading kb__group">Docs</div>
+          ${topLinks}
+        </div>
         ${guidesHtml}
         ${extraSectionsHtml}
         ${decisionsHtml}
@@ -479,19 +615,19 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~spec", centralM
   <main id="main" tabindex="-1" class="kb__main">
     ${crumbsHtml}
     ${previewsBar}
-    <article class="kb__content prose" data-kb-content>${articleHtml}</article>
+    <article class="in-panel in-prose-doc kb__content prose" data-kb-content>${articleHtml}</article>
     ${devDrawerHtml}
   </main>
 
-  <aside class="kb__comments" aria-label="Comments">
-    <div class="kb__comments-head">
-      <span>Comments</span>
-      <span class="pill" data-kb-open-count>${pageOpenCount}</span>
+  <aside class="in-panel in-stack kb__comments" aria-label="Comments">
+    <div class="in-section-head kb__comments-head">
+      <span class="in-sec-title">Comments</span>
+      <span class="in-chip pill" data-kb-open-count>${pageOpenCount}</span>
     </div>
-    <p class="kb__comments-hint">Select text to comment.</p>
-    <button type="button" class="btn kb__page-note-btn" data-kb-page-note>+ Add page note</button>
-    <div data-kb-comments-list>
-      <p class="kb__comments-empty">No comments on this page yet.</p>
+    <p class="in-muted in-mono kb__comments-hint">Select text to comment.</p>
+    <button type="button" class="in-btn kb__page-note-btn" data-kb-page-note>+ Add page note</button>
+    <div class="in-stack in-stack--sm" data-kb-comments-list>
+      <p class="in-muted kb__comments-empty">No comments on this page yet.</p>
     </div>
   </aside>
 </div>`
@@ -501,10 +637,22 @@ export function renderKbHtml({ project, tree, doc, basePath = "/~spec", centralM
     body,
     theme,
     script: KB_CLIENT_JS,
+    mode,
+    designAssetsBase,
+    specRoot,
   })
 }
 
-export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme, auth = null, toolkitLinks = [] }) {
+export function renderSetupHtml({
+  scanDirs = [],
+  toolsCatalog = [],
+  theme,
+  auth = null,
+  toolkitLinks = [],
+  mode = "dark",
+  designAssetsBase = "/~design",
+  specRoot = SPEC_ROOT,
+}) {
   const rightLinks = [
     { href: "/", label: "All projects" },
     { href: "/base", label: "Base spec" },
@@ -513,11 +661,11 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme, auth 
     .map(t => {
       const visBadge =
         t.visibility === "private"
-          ? `<span class="pill pill--warn">private</span>`
-          : `<span class="pill pill--ok">public</span>`
+          ? `<span class="in-chip in-chip--warn pill pill--warn">private</span>`
+          : `<span class="in-chip in-chip--ok pill pill--ok">public</span>`
       const requiredNote = t.id === "spec" ? " (core)" : ""
       return `<label class="tool-option" for="tool-${escapeAttr(t.id)}">
-        <input id="tool-${escapeAttr(t.id)}" type="checkbox" name="tool" value="${escapeAttr(t.id)}" data-default-personal="${t.defaultPersonal ? "1" : "0"}" data-default-hackclub="${t.defaultHackClub ? "1" : "0"}"${t.defaultPersonal ? " checked" : ""}>
+        <input id="tool-${escapeAttr(t.id)}" class="in-check" type="checkbox" name="tool" value="${escapeAttr(t.id)}" data-default-personal="${t.defaultPersonal ? "1" : "0"}" data-default-hackclub="${t.defaultHackClub ? "1" : "0"}"${t.defaultPersonal ? " checked" : ""}>
         <span>
           <span class="tool-option__title">${escapeHtml(t.name)}${escapeHtml(requiredNote)} ${visBadge}</span><br>
           <span class="tool-option__desc">${escapeHtml(t.description)}</span>
@@ -533,80 +681,77 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme, auth 
     : `<option value="">No scan directories configured (set SPEC_SCAN_DIRS)</option>`
 
   const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", brandTrail: { label: "Setup", sep: "/" }, centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc") })}
-<main id="main" tabindex="-1" class="page-shell" data-setup-app>
-  <section class="hero">
-    <div>
-      <h1 class="hero__title">Setup</h1>
+<main id="main" tabindex="-1" class="in-body page-shell" data-setup-app>
+  <div class="in-section-head">
+    <h1 class="in-heading hero__title">Setup</h1>
+    <div class="in-tabs tabs" role="tablist" aria-label="Setup mode">
+      <button type="button" id="tab-onboard" class="in-tab tab is-active" role="tab" aria-selected="true">Onboard existing repo</button>
+      <button type="button" id="tab-new" class="in-tab tab" role="tab" aria-selected="false">Create new project</button>
     </div>
-  </section>
-
-  <div class="tabs" role="tablist" aria-label="Setup mode">
-    <button type="button" id="tab-onboard" class="tab is-active" role="tab" aria-selected="true">Onboard existing repo</button>
-    <button type="button" id="tab-new" class="tab" role="tab" aria-selected="false">Create new project</button>
   </div>
 
-  <div class="setup-grid">
-    <div class="panel">
+  <div class="in-grid-2 setup-grid">
+    <section class="in-panel panel">
       <div id="panel-discover">
-        <h2>Discovered repositories</h2>
-        <div id="repo-list" class="repo-list" style="margin-top:12px">
-          <p class="kb__comments-empty">Loading repositories...</p>
+        <h2 class="in-heading">Discovered repositories</h2>
+        <div id="repo-list" class="repo-list">
+          <p class="in-muted kb__comments-empty">Loading repositories...</p>
         </div>
       </div>
 
-      <h2 style="margin-top:18px">Inspection preview</h2>
+      <h2 class="in-heading" style="margin-top:20px">Inspection preview</h2>
       <div id="inspect-summary">
-        <p class="kb__comments-empty">Choose an existing repository or switch to "Create new project".</p>
+        <p class="in-muted kb__comments-empty">Choose an existing repository or switch to "Create new project".</p>
       </div>
-    </div>
+    </section>
 
-    <div class="panel">
-      <h2>Project configuration</h2>
+    <section class="in-panel panel">
+      <h2 class="in-heading">Project configuration</h2>
       <form id="setup-form">
         <input id="setup-mode" type="hidden" value="onboard">
         <div id="field-parent-dir" class="field" hidden>
           <label for="setup-parent-dir">Parent directory</label>
-          <select id="setup-parent-dir" class="select">${parentOptions}</select>
+          <select id="setup-parent-dir" class="in-select select">${parentOptions}</select>
         </div>
         <div class="field">
           <label for="setup-dir">Repository path</label>
-          <input id="setup-dir" class="input" type="text" placeholder="Select a repo on the left (or switch to Create new project)">
+          <input id="setup-dir" class="in-input input" type="text" placeholder="Select a repo on the left (or switch to Create new project)">
         </div>
         <div class="field">
           <label for="setup-slug">URL slug</label>
-          <input id="setup-slug" class="input" type="text" placeholder="my-project" required>
+          <input id="setup-slug" class="in-input input" type="text" placeholder="my-project" required>
         </div>
         <div class="field">
           <label for="setup-name">Display name</label>
-          <input id="setup-name" class="input" type="text" placeholder="My Project">
+          <input id="setup-name" class="in-input input" type="text" placeholder="My Project">
         </div>
         <div class="field">
           <label for="setup-desc">Short description</label>
-          <input id="setup-desc" class="input" type="text" placeholder="What this repository does">
+          <input id="setup-desc" class="in-input input" type="text" placeholder="What this repository does">
         </div>
         <div class="field">
           <label for="setup-ownership">Ownership &amp; theme defaults</label>
-          <select id="setup-ownership" class="select">
+          <select id="setup-ownership" class="in-select select">
             <option value="personal">Personal (defaults: spec, audit, design, auth)</option>
             <option value="hackclub">Hack Club (defaults: spec only, custom theme)</option>
           </select>
         </div>
 
         <div class="field">
-          <span style="display:block;font:600 13px var(--font-mono);color:var(--ink);margin-bottom:8px">Personal tools to include</span>
+          <span style="display:block;font-size:12.5px;font-weight:500;color:var(--in-ink);margin-bottom:8px">Personal tools to include</span>
           ${toolCheckboxes}
         </div>
 
         <div class="field">
           <label class="tool-option" for="opt-submodules">
-            <input id="opt-submodules" type="checkbox" checked>
+            <input id="opt-submodules" class="in-check" type="checkbox" checked>
             <span>
               <span class="tool-option__title">Materialize vendor/&lt;tool&gt; checkouts</span><br>
               <span class="tool-option__desc">Locks tool SHAs in spec.tools.lock.json and materializes depth-1 checkouts from the local bare cache (fails open if a private repo cannot be fetched).</span>
             </span>
           </label>
           <label class="tool-option" for="opt-hooks">
-            <input id="opt-hooks" type="checkbox" checked>
+            <input id="opt-hooks" class="in-check" type="checkbox" checked>
             <span>
               <span class="tool-option__title">Install auto-sync git hooks</span><br>
               <span class="tool-option__desc">Runs bin/spec-sync --frozen on post-checkout and post-merge to materialize locked SHAs in new worktrees without dirtying spec.tools.lock.json.</span>
@@ -614,11 +759,18 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme, auth 
           </label>
         </div>
 
-        <button type="submit" class="btn btn--primary btn-primary">Onboard repository</button>
+        <button type="submit" class="in-btn in-btn--submit">Onboard repository</button>
       </form>
       <div id="setup-result"></div>
-    </div>
+    </section>
   </div>
+
+  <footer class="site-footer">
+    <div class="site-footer__left">
+      <span class="site-footer__brand">Setup</span>
+      ${renderModeToggleButton(mode)}
+    </div>
+  </footer>
 </main>`
 
   return renderShell({
@@ -626,44 +778,55 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme, auth 
     body,
     theme,
     script: SETUP_CLIENT_JS,
+    mode,
+    designAssetsBase,
+    specRoot,
   })
 }
 
-export function renderBaseSpecHtml({ baseSpec, theme, auth = null, toolkitLinks = [] }) {
+export function renderBaseSpecHtml({
+  baseSpec,
+  theme,
+  auth = null,
+  toolkitLinks = [],
+  mode = "dark",
+  designAssetsBase = "/~design",
+  specRoot = SPEC_ROOT,
+}) {
   const rightLinks = [
     { href: "/", label: "All projects" },
     { href: "/setup", label: "Setup" },
   ]
   const statusLabel = baseSpec.customized ? "Customized" : "Default"
-  const statusCls = baseSpec.customized ? "pill pill--ok" : "pill pill--info"
+  const statusCls = baseSpec.customized ? "in-chip in-chip--ok pill pill--ok" : "in-chip in-chip--info pill pill--info"
   const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", brandTrail: { label: "Base spec", sep: "/" }, centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc") })}
-<main id="main" tabindex="-1" class="page-shell" data-base-app>
-  <section class="hero base-head">
+<main id="main" tabindex="-1" class="in-body page-shell" data-base-app>
+  <section class="in-panel in-panel--focal hero base-head">
     <div>
-      <h1 class="hero__title">${escapeHtml(baseSpec.title || "Base spec")}</h1>
+      <h1 class="in-heading hero__title">${escapeHtml(baseSpec.title || "Base spec")}</h1>
       <div class="meta-row">
         <span id="base-status" class="${statusCls}">${statusLabel}</span>
       </div>
     </div>
-    <div class="base-actions" role="tablist" aria-label="Base spec mode">
-      <button type="button" id="base-tab-view" class="tab is-active" role="tab" aria-selected="true" aria-controls="base-view-panel">View</button>
-      <button type="button" id="base-tab-edit" class="tab" role="tab" aria-selected="false" aria-controls="base-edit-panel">Edit</button>
+    <div class="in-tabs base-actions" role="tablist" aria-label="Base spec mode">
+      <button type="button" id="base-tab-view" class="in-tab tab is-active" role="tab" aria-selected="true" aria-controls="base-view-panel">View</button>
+      <button type="button" id="base-tab-edit" class="in-tab tab" role="tab" aria-selected="false" aria-controls="base-edit-panel">Edit</button>
     </div>
   </section>
 
-  <section id="base-view-panel" class="panel" role="tabpanel" aria-labelledby="base-tab-view">
-    <article id="base-rendered" class="base-doc prose">${baseSpec.bodyHtml}</article>
+  <section id="base-view-panel" class="in-panel panel" role="tabpanel" aria-labelledby="base-tab-view">
+    <article id="base-rendered" class="in-prose-doc base-doc prose">${baseSpec.bodyHtml}</article>
   </section>
 
-  <section id="base-edit-panel" class="panel" role="tabpanel" aria-labelledby="base-tab-edit" hidden>
+  <section id="base-edit-panel" class="in-panel panel" role="tabpanel" aria-labelledby="base-tab-edit" hidden>
     <form id="base-form">
-      <label class="sr-only" for="base-editor">Base spec Markdown</label>
-      <textarea id="base-editor" class="textarea base-editor" rows="22" spellcheck="false">${escapeHtml(baseSpec.markdown)}</textarea>
+      <label class="in-sr-only sr-only" for="base-editor">Base spec Markdown</label>
+      <textarea id="base-editor" class="in-textarea in-textarea--mono textarea base-editor" rows="22" spellcheck="false">${escapeHtml(baseSpec.markdown)}</textarea>
       <div class="base-edit-bar">
         <div class="base-edit-bar__left">
-          <button type="submit" id="base-save" class="btn btn--primary btn-primary">Save</button>
-          <button type="button" id="base-cancel" class="btn btn--ghost">Cancel</button>
-          <button type="button" id="base-reset" class="btn btn--ghost"${baseSpec.customized ? "" : " hidden"}>Reset to default</button>
+          <button type="submit" id="base-save" class="in-btn in-btn--submit">Save</button>
+          <button type="button" id="base-cancel" class="in-btn in-btn--ghost">Cancel</button>
+          <button type="button" id="base-reset" class="in-btn in-btn--danger"${baseSpec.customized ? "" : " hidden"}>Reset to default</button>
         </div>
         <span id="base-feedback" class="base-feedback" role="status" aria-live="polite"></span>
       </div>
@@ -671,10 +834,13 @@ export function renderBaseSpecHtml({ baseSpec, theme, auth = null, toolkitLinks 
   </section>
 
   <footer class="site-footer">
-    <span class="site-footer__brand">Base spec</span>
+    <div class="site-footer__left">
+      <span class="site-footer__brand">Base spec</span>
+      ${renderModeToggleButton(mode)}
+    </div>
     <details class="dev-drawer">
-      <summary class="dev-drawer__toggle">Developer &amp; AI endpoints</summary>
-      <div class="dev-drawer__body">
+      <summary class="in-btn in-btn--ghost in-btn--sm dev-drawer__toggle">Developer &amp; AI endpoints</summary>
+      <div class="in-panel dev-drawer__body">
         <div class="dev-drawer__group">
           <span class="dev-drawer__label">Endpoints</span>
           <div class="dev-drawer__items">
@@ -692,6 +858,9 @@ export function renderBaseSpecHtml({ baseSpec, theme, auth = null, toolkitLinks 
     body,
     theme,
     script: BASE_SPEC_CLIENT_JS,
+    mode,
+    designAssetsBase,
+    specRoot,
   })
 }
 
@@ -707,19 +876,26 @@ export function renderAuthStatusHtml({
   actionLabel = "Open console",
   toolkitLinks = [],
   theme,
+  mode = "dark",
+  designAssetsBase = "/~design",
+  specRoot = SPEC_ROOT,
 }) {
   const pillCls =
-    statusKind === "ok" ? "pill pill--ok" : statusKind === "error" ? "pill pill--bad" : "pill pill--info"
+    statusKind === "ok"
+      ? "in-chip in-chip--ok pill pill--ok"
+      : statusKind === "error"
+        ? "in-chip in-chip--bad pill pill--bad"
+        : "in-chip in-chip--info pill pill--info"
   const pillLabel =
     statusKind === "ok" ? "Authenticated" : statusKind === "error" ? "Error" : authenticated ? "Signed in" : "OIDC"
   const metaParts = [pillLabel]
   if (displayName && displayName !== email) metaParts.push(displayName)
   if (email && message !== email) metaParts.push(email)
   const metaHtml = `<div class="meta-row">${metaParts
-    .map((m, i) => `<span class="${i === 0 ? pillCls : "pill"}">${escapeHtml(m)}</span>`)
+    .map((m, i) => `<span class="${i === 0 ? pillCls : "in-chip pill"}">${escapeHtml(m)}</span>`)
     .join("")}</div>`
   const signOutForm = showSignOut
-    ? `<form class="topbar-form" method="post" action="/~auth/logout"><button type="submit" class="btn btn--ghost">Sign out</button></form>`
+    ? `<form class="topbar-form" method="post" action="/~auth/logout"><button type="submit" class="in-btn in-btn--ghost">Sign out</button></form>`
     : ""
   const body = `${renderTopbar({
     brandHref: "/",
@@ -729,28 +905,36 @@ export function renderAuthStatusHtml({
     toolkitLinks,
     showSignOut: false,
   })}
-<main id="main" tabindex="-1" class="page-shell">
-  <section class="panel auth-card">
-    <h1 class="hero__title">${escapeHtml(title)}</h1>
+<main id="main" tabindex="-1" class="in-body page-shell">
+  <section class="in-panel auth-card">
+    <h1 class="in-heading hero__title">${escapeHtml(title)}</h1>
     ${metaHtml}
-    ${message ? `<p class="card__desc" style="margin-top:12px">${escapeHtml(message)}</p>` : ""}
+    ${message ? `<p class="in-muted card__desc" style="margin-top:12px">${escapeHtml(message)}</p>` : ""}
     <div class="auth-card__actions">
-      <a class="btn btn--primary btn-primary" href="${escapeAttr(actionHref)}">${escapeHtml(actionLabel)}</a>
+      <a class="in-btn in-btn--submit" href="${escapeAttr(actionHref)}">${escapeHtml(actionLabel)}</a>
       ${signOutForm}
     </div>
   </section>
 </main>`
-  return renderShell({ title: `${title} · spec`, body, theme })
+  return renderShell({ title: `${title} · spec`, body, theme, mode, designAssetsBase, specRoot })
 }
 
-export function renderNotFoundHtml({ message = "The requested document or route was not found.", backHref = "/", toolkitLinks = [], theme }) {
+export function renderNotFoundHtml({
+  message = "The requested document or route was not found.",
+  backHref = "/",
+  toolkitLinks = [],
+  theme,
+  mode = "dark",
+  designAssetsBase = null,
+  specRoot = SPEC_ROOT,
+}) {
   const body = `${renderTopbar({ brandHref: backHref, brandLabel: "spec", centralMode: backHref === "/", rightLinks: [{ href: backHref, label: "Back" }], toolkitLinks: backHref === "/" ? toolkitLinks : [] })}
-<main id="main" tabindex="-1" class="page-shell">
-  <section class="panel" style="max-width:600px;margin:40px auto;text-align:center">
-    <h1 class="hero__title">Not found</h1>
-    <p class="card__desc" style="margin:10px 0 18px">${escapeHtml(message)}</p>
-    <a class="btn btn--primary btn-primary" href="${escapeAttr(backHref)}">Return home</a>
+<main id="main" tabindex="-1" class="in-body page-shell">
+  <section class="in-panel auth-card auth-card--center">
+    <h1 class="in-heading hero__title">Not found</h1>
+    <p class="in-muted card__desc" style="margin:10px 0 18px">${escapeHtml(message)}</p>
+    <a class="in-btn in-btn--submit" href="${escapeAttr(backHref)}">Return home</a>
   </section>
 </main>`
-  return renderShell({ title: "Not found · spec", body, theme })
+  return renderShell({ title: "Not found · spec", body, theme, mode, designAssetsBase, specRoot })
 }

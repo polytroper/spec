@@ -24,3 +24,4 @@ Turn every rendered doc into an actionable review inbox backed directly by `tmp/
 - **2026-12-26:** Add debounced `selectionchange` handling so touch devices can create inline comments just like desktop browsers.
 - **2026-12-26:** Shorten rail hint copy to `"Select text to comment."` to keep the rail sleek and quiet ([ADR-0009](../../decisions/0009-editable-standard-base-spec.md)).
 - **2026-12-27:** Canonicalize embedded comment endpoints under `/~spec/comments*` while keeping central `/<slug>/comments*` unchanged ([ADR-0012](../../decisions/0012-tilde-prefixed-in-project-tool-routes.md)).
+- **2026-12-29:** Style comment cards with Indium `.in-comment-card`, `.in-callout` quote rails, cobalt `.in-btn--select` selection trigger, `.in-dialog` composer, and invariant `.in-btn--submit` commit button ([ADR-0014](../../decisions/0014-adopt-indium-fleet-design-system.md)).

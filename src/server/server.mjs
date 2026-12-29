@@ -31,12 +31,13 @@ import {
 } from "../core/oidc.mjs"
 import { discoverRepos, inspectRepo, isPathAllowed, onboardRepo } from "../core/onboard.mjs"
 import { listToolsCatalog, resolveProjectToolLinks, resolveToolBaseUrls } from "../core/tools.mjs"
-import { loadTheme } from "../theme/palette.mjs"
+import { loadFleetIcons, loadTheme } from "../theme/palette.mjs"
 import {
   createProjectSpecHandler,
   isSameOriginRequest,
   normalizeEncodedTilde,
   readJsonBody,
+  resolveIndiumMode,
   sendJson,
   sendText,
   setSecurityHeaders,
@@ -137,6 +138,9 @@ export function createSpecServer({
   const handlerCache = new Map()
   const designAdapterPath = path.join(selfRoot, "vendor/design/adapters/node.mjs")
   const hasDesignAdapter = fs.existsSync(designAdapterPath)
+  const hasDesignIndium = hasDesignAdapter && fs.existsSync(path.join(selfRoot, "vendor/design/systems/indium/raw/system.css"))
+  const designAssetsBase = hasDesignIndium ? "/~design" : null
+  const fleetIconsReady = loadFleetIcons(selfRoot)
   let designMwPromise = null
 
   const getDesignMiddleware = () => {
@@ -144,14 +148,27 @@ export function createSpecServer({
     if (!designMwPromise) {
       designMwPromise = import(pathToFileURL(designAdapterPath).href)
         .then(mod => {
-          if (typeof mod.createDesignMiddleware !== "function") return null
-          return mod.createDesignMiddleware({
+          const createDesignAppHandler = mod.createDesignAppHandler || mod.createDesignMiddleware
+          if (typeof createDesignAppHandler !== "function") return null
+          return createDesignAppHandler({
             rootDir: selfRoot,
             designRoot: path.join(selfRoot, "vendor/design"),
             basePath: "/~design",
-            compatLegacyTilde: false,
+            compatLegacyTilde: true,
             mountRootPalette: false,
-            requireAuth: false,
+            requireAuth: authActive,
+            authUrl: authConfig?.authUrl || "",
+            authPublicUrl: authConfig?.authPublicUrl || "https://auth.indy.rip",
+            authorize: async req => {
+              const a = await authorizeRequest(req, authConfig, { sessionStore: oidcStore })
+              if (!a.ok) return { ok: false, status: a.status || 401, error: a.reason || "Unauthorized" }
+              return {
+                ok: true,
+                scope: a.role || "owner",
+                canApply: !authActive || !a.role || a.role === "owner",
+                email: a.email || null,
+              }
+            },
           })
         })
         .catch(() => null)
@@ -159,8 +176,8 @@ export function createSpecServer({
     return designMwPromise
   }
 
-  const getHandler = (project, basePath, { centralMode = true, appHref = "/" } = {}) => {
-    const key = `${project.slug}:${basePath}:${project.repoRoot}:${centralMode ? "c" : "e"}:${appHref}`
+  const getHandler = (project, basePath, { centralMode = true, appHref = "/", handlerDesignBase = designAssetsBase } = {}) => {
+    const key = `${project.slug}:${basePath}:${project.repoRoot}:${centralMode ? "c" : "e"}:${appHref}:${handlerDesignBase || "none"}`
     let h = handlerCache.get(key)
     if (!h) {
       h = createProjectSpecHandler({
@@ -173,6 +190,7 @@ export function createSpecServer({
         baseSpecFile,
         specRoot: selfRoot,
         toolkitLinks: resolvedToolkitLinks,
+        designAssetsBase: handlerDesignBase,
       })
       handlerCache.set(key, h)
     }
@@ -227,6 +245,8 @@ export function createSpecServer({
       return
     }
     const pathname = normalizeEncodedTilde(urlObj.pathname)
+    const activeMode = resolveIndiumMode(req, urlObj)
+    await fleetIconsReady
 
     // Unauthenticated health probe & favicon.
     if (pathname === "/health") {
@@ -257,6 +277,20 @@ export function createSpecServer({
       res.writeHead(204, { "Cache-Control": "public, max-age=86400" })
       res.end()
       return
+    }
+
+    // Mount /~design (and legacy /~/design* -> 301 /~design*) BEFORE auth redirect middleware so public
+    // /~design/{tokens.css,indium.css,fonts/*,icons/*} return 200 unauthenticated while interactive /~design
+    // routes and APIs stay strictly fail-closed via createDesignAppHandler authorize().
+    if (hasDesignAdapter && (pathname === "/~/design" || pathname.startsWith("/~/design/") || pathname === "/~design" || pathname.startsWith("/~design/"))) {
+      const designMw = await getDesignMiddleware()
+      if (designMw) {
+        if (/^\/%7e/i.test(req.url || "")) {
+          req.url = req.url.replace(/^\/%7e/i, "/~")
+        }
+        const handled = await Promise.resolve(designMw(req, res, () => false))
+        if (handled !== false) return
+      }
     }
 
     // Built-in OIDC routes under /~auth/* (legacy /__auth/* preserved; never collides with /auth/ project KB).
@@ -291,7 +325,7 @@ export function createSpecServer({
         sendText(
           res,
           404,
-          renderNotFoundHtml({ message: "OIDC sign-in is not configured.", backHref: "/", toolkitLinks: resolvedToolkitLinks, theme }),
+          renderNotFoundHtml({ message: "OIDC sign-in is not configured.", backHref: "/", toolkitLinks: resolvedToolkitLinks, theme, mode: activeMode, designAssetsBase, specRoot: selfRoot }),
           "text/html; charset=utf-8",
           { headOnly, authActive }
         )
@@ -318,7 +352,7 @@ export function createSpecServer({
         sendText(
           res,
           404,
-          renderNotFoundHtml({ message: "OIDC sign-in is not configured.", backHref: "/", toolkitLinks: resolvedToolkitLinks, theme }),
+          renderNotFoundHtml({ message: "OIDC sign-in is not configured.", backHref: "/", toolkitLinks: resolvedToolkitLinks, theme, mode: activeMode, designAssetsBase, specRoot: selfRoot }),
           "text/html; charset=utf-8",
           { authActive }
         )
@@ -360,6 +394,9 @@ export function createSpecServer({
           actionLabel: "Try again",
           toolkitLinks: resolvedToolkitLinks,
           theme,
+          mode: activeMode,
+          designAssetsBase,
+          specRoot: selfRoot,
         })
         const buf = Buffer.from(html, "utf8")
         res.writeHead(result.status || 401, {
@@ -466,6 +503,9 @@ export function createSpecServer({
             actionLabel: "Open console",
             toolkitLinks: resolvedToolkitLinks,
             theme,
+            mode: activeMode,
+            designAssetsBase,
+            specRoot: selfRoot,
           })
         : statusAuth.mode === "tunnel-open"
           ? renderAuthStatusHtml({
@@ -477,6 +517,9 @@ export function createSpecServer({
               actionLabel: "Open console",
               toolkitLinks: resolvedToolkitLinks,
               theme,
+              mode: activeMode,
+              designAssetsBase,
+              specRoot: selfRoot,
             })
           : renderAuthStatusHtml({
               title: signedOut ? "Signed out" : "Sign in required",
@@ -487,6 +530,9 @@ export function createSpecServer({
               actionLabel: oidcEnabled ? "Sign in" : "Return home",
               toolkitLinks: resolvedToolkitLinks,
               theme,
+              mode: activeMode,
+              designAssetsBase,
+              specRoot: selfRoot,
             })
       sendText(res, 200, html, "text/html; charset=utf-8", { headOnly, authActive })
       return
@@ -516,6 +562,9 @@ export function createSpecServer({
             actionLabel: "Account status",
             toolkitLinks: resolvedToolkitLinks,
             theme,
+            mode: activeMode,
+            designAssetsBase,
+            specRoot: selfRoot,
           }),
           "text/html; charset=utf-8",
           { headOnly, authActive }
@@ -538,41 +587,17 @@ export function createSpecServer({
       return
     }
 
-    // Redirect legacy /~/design (and /%7E/design/) URLs permanently to /~design/
-    if (hasDesignAdapter && (pathname === "/~/design" || pathname.startsWith("/~/design/"))) {
-      const rest = pathname === "/~/design" ? "/" : pathname.slice("/~/design".length)
-      const qs = urlObj.search || ""
-      sendRedirect(res, `/~design${rest}${qs}`, { status: 301, authActive })
-      return
-    }
-
     // Embedded self KB at /~spec and /~spec/* (identical to every other app's /~spec/)
     if (pathname === "/~spec" || pathname.startsWith("/~spec/")) {
       const activeSelf = activeProjects.find(p => p.slug === "spec") || selfProject
       const devPreviews = loadDevRoutesRegistry(devRoutesFile).get(activeSelf.slug) || []
-      await getHandler(activeSelf, "/~spec", { centralMode: false, appHref: "/" })(req, res, {
+      await getHandler(activeSelf, "/~spec", { centralMode: false, appHref: "/", handlerDesignBase: designAssetsBase })(req, res, {
         subPath: pathname === "/~spec" ? "" : pathname.slice("/~spec".length),
         auth,
         devPreviews,
+        mode: activeMode,
       })
       return
-    }
-
-    // Optional embedded design playground at /~design and /~design/*
-    if (hasDesignAdapter && (pathname === "/~design" || pathname.startsWith("/~design/"))) {
-      if (pathname.startsWith("/~design/api/") && method === "POST" && authActive && auth.role && auth.role !== "owner") {
-        sendJson(res, 403, { error: "Owner permissions required" }, { authActive })
-        return
-      }
-      const designMw = await getDesignMiddleware()
-      if (designMw) {
-        if (authActive) res.setHeader("Vary", "Authorization, Cookie, Cf-Access-Jwt-Assertion")
-        if (/^\/%7e/i.test(req.url || "")) {
-          req.url = req.url.replace(/^\/%7e/i, "/~")
-        }
-        const handled = await Promise.resolve(designMw(req, res, () => false))
-        if (handled !== false) return
-      }
     }
 
     // Standard Base Spec view, raw markdown, and editor API
@@ -600,7 +625,7 @@ export function createSpecServer({
       sendText(
         res,
         200,
-        renderBaseSpecHtml({ baseSpec, theme, auth, toolkitLinks: resolvedToolkitLinks }),
+        renderBaseSpecHtml({ baseSpec, theme, auth, toolkitLinks: resolvedToolkitLinks, mode: activeMode, designAssetsBase, specRoot: selfRoot }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )
@@ -723,7 +748,7 @@ export function createSpecServer({
       sendText(
         res,
         200,
-        renderSetupHtml({ scanDirs, toolsCatalog: listToolsCatalog(), theme, auth, toolkitLinks: resolvedToolkitLinks }),
+        renderSetupHtml({ scanDirs, toolsCatalog: listToolsCatalog(), theme, auth, toolkitLinks: resolvedToolkitLinks, mode: activeMode, designAssetsBase, specRoot: selfRoot }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )
@@ -864,7 +889,7 @@ export function createSpecServer({
       sendText(
         res,
         200,
-        renderFleetHtml({ projects: summaries, theme, cfStatus, auth, toolkitLinks: resolvedToolkitLinks }),
+        renderFleetHtml({ projects: summaries, theme, cfStatus, auth, toolkitLinks: resolvedToolkitLinks, mode: activeMode, designAssetsBase, specRoot: selfRoot }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )
@@ -879,7 +904,7 @@ export function createSpecServer({
       const proj = activeProjects.find(p => p.slug === slug)
       if (proj) {
         const devPreviews = loadDevRoutesRegistry(devRoutesFile).get(proj.slug) || []
-        await getHandler(proj, `/${slug}`)(req, res, { subPath: rest, auth, devPreviews })
+        await getHandler(proj, `/${slug}`)(req, res, { subPath: rest, auth, devPreviews, mode: activeMode })
         return
       }
     }
@@ -895,7 +920,7 @@ export function createSpecServer({
     sendText(
       res,
       404,
-      renderNotFoundHtml({ message: "The requested page was not found.", backHref: "/", toolkitLinks: resolvedToolkitLinks, theme }),
+      renderNotFoundHtml({ message: "The requested page was not found.", backHref: "/", toolkitLinks: resolvedToolkitLinks, theme, mode: activeMode, designAssetsBase, specRoot: selfRoot }),
       "text/html; charset=utf-8",
       { headOnly, authActive }
     )
@@ -906,19 +931,21 @@ export function createDevSpecServer({
   rootDir = process.cwd(),
   basePath = "/~spec",
   baseSpecFile = resolveBaseSpecFile(),
-  theme = loadTheme(),
+  theme = null,
 } = {}) {
   const absRoot = path.resolve(rootDir)
   const bp = String(basePath || "/~spec").replace(/\/+$/, "")
   const project = normalizeProject({ repoRoot: absRoot }, { defaultRoot: absRoot })
+  const resolvedTheme = theme || loadTheme(SPEC_ROOT, { forceFallback: true })
   const handler = createProjectSpecHandler({
     project,
     basePath: bp,
     centralMode: false,
-    theme,
+    theme: resolvedTheme,
     authActive: false,
     baseSpecFile,
     specRoot: SPEC_ROOT,
+    designAssetsBase: null,
   })
 
   return http.createServer(async (req, res) => {
@@ -931,6 +958,9 @@ export function createDevSpecServer({
       return
     }
     const pathname = normalizeEncodedTilde(rawPathOnly)
+    let urlObj = null
+    try { urlObj = new URL(rawUrl, "http://127.0.0.1") } catch {}
+    const activeMode = resolveIndiumMode(req, urlObj)
     if (bp !== "/~/spec" && (pathname === "/~/spec" || pathname.startsWith("/~/spec/"))) {
       const rest = pathname === "/~/spec" ? "/" : pathname.slice("/~/spec".length)
       setSecurityHeaders(res)
@@ -954,12 +984,12 @@ export function createDevSpecServer({
       res.end()
       return
     }
-    const handled = await handler(req, res)
+    const handled = await handler(req, res, { mode: activeMode })
     if (!handled) {
       sendText(
         res,
         404,
-        renderNotFoundHtml({ message: "Not found.", backHref: `${bp}/`, theme }),
+        renderNotFoundHtml({ message: "Not found.", backHref: `${bp}/`, theme: resolvedTheme, mode: activeMode, designAssetsBase: null, specRoot: SPEC_ROOT }),
         "text/html; charset=utf-8"
       )
     }

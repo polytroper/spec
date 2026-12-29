@@ -23,3 +23,4 @@ Give operators and AI agents one crisp, distraction-free home to read and govern
 - **2026-12-26:** Demote rendered `<h1>` tags to `<h2>` inside `#base-rendered` so `/base` keeps a single `<h1>` while stripping redundant duplicate headings (`2d46bfc`).
 - **2026-12-27:** Standardize UI chrome labeling on `Base spec` (`spec / Base spec` topbar context and reset confirmation dialog).
 - **2026-12-27:** Move raw `base.md` and `api/base` links out of the topbar into the collapsible footer `<details class="dev-drawer">`.
+- **2026-12-29:** Adopt Indium single `.in-panel--focal` header card, `.in-tabs`, `.in-prose-doc` reading surface, and dark/light mode toggle ([ADR-0014](../../decisions/0014-adopt-indium-fleet-design-system.md)).

@@ -17,3 +17,4 @@ One file per consequential choice. Supersede, don't rewrite.
 | [0011](0011-native-oidc-auth-and-cf-access-bypass.md) | accepted | Add native OIDC PKCE `S256` auth under `/__auth/*` with file-backed hashed sessions and CF Access bypass support |
 | [0012](0012-tilde-prefixed-in-project-tool-routes.md) | accepted | Standardize in-project tool routes on `/~<tool>` (`/~spec/`, `/~auth/*`, `/~design/`), keep `/__auth/*` compat, and `301`-redirect `/~/spec*` |
 | [0013](0013-tool-lockfile-and-shared-bare-cache.md) | accepted | Replace `vendor/<tool>` `.gitmodules` with `spec.tools.lock.json` and shared depth-1 bare cache |
+| [0014](0014-adopt-indium-fleet-design-system.md) | accepted | Adopt Indium fleet design system, unauthenticated `/~design` assets, shared fleet icons, and embedded `/~spec/` fallback safety |

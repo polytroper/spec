@@ -24,6 +24,7 @@ Provide a focused, two-pane control surface for discovering local repositories, 
 - **2026-12-26:** Remove multi-sentence intro prose from the `/setup` hero and repo list header for a sleeker tool-first layout ([ADR-0009](../../decisions/0009-editable-standard-base-spec.md)).
 - **2026-12-27:** Remove the redundant raw `/spec/` link from the topbar so navigation stays focused on `All projects` and `Base spec`.
 - **2026-12-29:** Switch onboarding tool installation copy to `spec.tools.lock.json` depth-1 checkouts and `--frozen` worktree hooks ([ADR-0013](../../decisions/0013-tool-lockfile-and-shared-bare-cache.md)).
+- **2026-12-29:** Rewrite Setup onto Indium `.in-tabs`, `.in-panel`, `.in-input` / `.in-select` / `.in-check`, cobalt `.in-btn--select` repo rows, `.in-diagram-slab` adapter snippets, and invariant `.in-btn--submit` submit button ([ADR-0014](../../decisions/0014-adopt-indium-fleet-design-system.md)).
 
 ## Screenshots
 

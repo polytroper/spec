@@ -1,4 +1,5 @@
 import fs from "node:fs"
+import path from "node:path"
 import { loadBaseSpec } from "../core/base_spec.mjs"
 import { SPEC_ROOT, resolveBaseSpecFile } from "../core/env.mjs"
 import {
@@ -12,7 +13,7 @@ import {
   safeDocPath,
   setCommentStatus,
 } from "../core/kb.mjs"
-import { loadTheme } from "../theme/palette.mjs"
+import { loadFleetIcons, loadTheme } from "../theme/palette.mjs"
 import { renderKbHtml, renderNotFoundHtml } from "./render.mjs"
 
 export const SECURITY_HEADERS = {
@@ -21,7 +22,7 @@ export const SECURITY_HEADERS = {
   "X-Frame-Options": "SAMEORIGIN",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   "Content-Security-Policy":
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
 }
 
 export function setSecurityHeaders(res, { authActive = false } = {}) {
@@ -53,8 +54,6 @@ export function isSameOriginRequest(req) {
   const referer = req.headers.referer
   const host = (req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim().toLowerCase()
   if (!origin && !referer) {
-    // Allow non-browser API clients sending no Origin/Referer only when explicit JSON content-type is used
-    // Wait: reject Sec-Fetch-Site: cross-site if browser sent it!
     const sfs = String(req.headers["sec-fetch-site"] || "").toLowerCase()
     if (sfs === "cross-site") return false
     return true
@@ -107,20 +106,63 @@ export function normalizeEncodedTilde(rawPath) {
   return String(rawPath || "/").replace(/^\/%7e/i, "/~")
 }
 
+export function resolveIndiumMode(req, urlObj = null) {
+  const qp = String(urlObj?.searchParams?.get("mode") || "").trim().toLowerCase()
+  if (qp === "light" || qp === "dark" || qp === "auto") return qp
+  const cookieHeader = String(req?.headers?.cookie || "")
+  const m = /(?:^|;\s*)indium_mode=(light|dark|auto)(?:;|$)/i.exec(cookieHeader)
+  if (m) return m[1].toLowerCase()
+  return "dark"
+}
+
+export function resolveEmbeddedDesignBase(project, { centralMode = false, specRoot = SPEC_ROOT, designAssetsBase = undefined } = {}) {
+  if (designAssetsBase !== undefined) {
+    return designAssetsBase ? String(designAssetsBase).replace(/\/+$/, "") : null
+  }
+  if (centralMode) {
+    return fs.existsSync(path.join(specRoot, "vendor/design/systems/indium/raw/system.css"))
+      ? "/~design"
+      : null
+  }
+  if (!project || project.ownership === "hackclub" || project.themePolicy === "project-custom" || project.slug === "manimator") {
+    return null
+  }
+  const repoRoot = project.repoRoot ? path.resolve(project.repoRoot) : null
+  if (!repoRoot) return null
+  const designCfgPath = path.join(repoRoot, "design.config.json")
+  const indiumCssPath = path.join(repoRoot, "vendor/design/systems/indium/raw/system.css")
+  const adapterPath = path.join(repoRoot, "vendor/design/adapters/node.mjs")
+  if (!fs.existsSync(designCfgPath) || !fs.existsSync(indiumCssPath) || !fs.existsSync(adapterPath)) {
+    return null
+  }
+  try {
+    const cfg = JSON.parse(fs.readFileSync(designCfgPath, "utf8"))
+    const bp = String(cfg?.basePath || "/~design").trim().replace(/\/+$/, "")
+    if (bp.startsWith("/") && !bp.startsWith("//")) return bp || "/~design"
+  } catch {
+    return null
+  }
+  return "/~design"
+}
+
 export function createProjectSpecHandler({
   project,
   basePath = "/~spec",
   centralMode = false,
   appHref = "/",
-  theme = loadTheme(),
+  theme = null,
   authActive = false,
   baseSpecFile = resolveBaseSpecFile(),
   specRoot = SPEC_ROOT,
   toolkitLinks = [],
+  designAssetsBase = undefined,
 } = {}) {
   const bp = String(basePath || "/~spec").replace(/\/+$/, "")
+  const resolvedDesignBase = resolveEmbeddedDesignBase(project, { centralMode, specRoot, designAssetsBase })
+  const resolvedTheme = theme || loadTheme(specRoot, { forceFallback: !resolvedDesignBase })
+  const iconsReady = resolvedDesignBase ? loadFleetIcons(specRoot) : Promise.resolve(null)
 
-  return async function handleProjectRequest(req, res, { subPath = null, auth = null, devPreviews = [] } = {}) {
+  return async function handleProjectRequest(req, res, { subPath = null, auth = null, devPreviews = [], mode = null } = {}) {
     const method = req.method || "GET"
     const headOnly = method === "HEAD"
     let urlObj
@@ -262,7 +304,8 @@ export function createProjectSpecHandler({
       return true
     }
 
-    // Document rendering
+    await iconsReady
+    const activeMode = mode || resolveIndiumMode(req, urlObj)
     const tree = buildDocTree(project)
     if (decodedRel === "/") {
       const landing = safeDocPath(project.docsRoot, "README.md") || tree.allDocs[0] || null
@@ -270,7 +313,21 @@ export function createProjectSpecHandler({
       sendText(
         res,
         200,
-        renderKbHtml({ project, tree, doc, basePath: bp, centralMode, appHref, theme, devPreviews, auth, toolkitLinks }),
+        renderKbHtml({
+          project,
+          tree,
+          doc,
+          basePath: bp,
+          centralMode,
+          appHref,
+          theme: resolvedTheme,
+          devPreviews,
+          auth,
+          toolkitLinks,
+          mode: activeMode,
+          designAssetsBase: resolvedDesignBase,
+          specRoot,
+        }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )
@@ -283,7 +340,15 @@ export function createProjectSpecHandler({
       sendText(
         res,
         404,
-        renderNotFoundHtml({ message: "No such document in this knowledgebase.", backHref: `${bp}/`, toolkitLinks: centralMode ? toolkitLinks : [], theme }),
+        renderNotFoundHtml({
+          message: "No such document in this knowledgebase.",
+          backHref: `${bp}/`,
+          toolkitLinks: centralMode ? toolkitLinks : [],
+          theme: resolvedTheme,
+          mode: activeMode,
+          designAssetsBase: resolvedDesignBase,
+          specRoot,
+        }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )
@@ -293,7 +358,21 @@ export function createProjectSpecHandler({
     sendText(
       res,
       200,
-      renderKbHtml({ project, tree, doc, basePath: bp, centralMode, appHref, theme, devPreviews, auth, toolkitLinks }),
+      renderKbHtml({
+        project,
+        tree,
+        doc,
+        basePath: bp,
+        centralMode,
+        appHref,
+        theme: resolvedTheme,
+        devPreviews,
+        auth,
+        toolkitLinks,
+        mode: activeMode,
+        designAssetsBase: resolvedDesignBase,
+        specRoot,
+      }),
       "text/html; charset=utf-8",
       { headOnly, authActive }
     )

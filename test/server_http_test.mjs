@@ -70,7 +70,7 @@ test("central server serves fleet, /spec/, /~spec/, redirects legacy /~/spec/ ->
         const tildeSelfRes = await fetch(`${baseUrl}/~spec/`)
         assert.equal(tildeSelfRes.status, 200)
         const tildeSelfHtml = await tildeSelfRes.text()
-        assert.ok(tildeSelfHtml.includes('<a class="brand" href="/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+        assert.match(tildeSelfHtml, /<a class="brand in-brand" href="\/"><span class="in-monogram" data-card-icon="spec" aria-hidden="true"><svg[^>]*data-fleet-icon="spec"[\s\S]*?<\/svg><\/span><span class="brand__label">spec<\/span><\/a>/)
         assert.ok(tildeSelfHtml.includes('<a class="brand brand--sub" href="/~spec/">KB</a>'))
         assert.equal((await fetch(`${baseUrl}/~spec/index.json`)).status, 200)
 
@@ -101,7 +101,7 @@ test("central server serves fleet, /spec/, /~spec/, redirects legacy /~/spec/ ->
         assert.doesNotMatch(centralSpecHtml, /spec spec/)
         assert.doesNotMatch(centralSpecHtml, /spec \/ spec/)
         assert.doesNotMatch(centralSpecHtml, /kb__nav-brand/)
-        assert.ok(centralSpecHtml.includes('<a class="brand" href="/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+        assert.match(centralSpecHtml, /<a class="brand in-brand" href="\/"><span class="in-monogram" data-card-icon="spec" aria-hidden="true"><svg[^>]*data-fleet-icon="spec"[\s\S]*?<\/svg><\/span><span class="brand__label">spec<\/span><\/a>/)
         assert.equal((centralSpecHtml.match(/>llms\.txt</g) || []).length, 1)
         assert.ok(centralSpecHtml.includes(">Maintaining<"))
         assert.ok(centralSpecHtml.includes(">Auth status<"))
@@ -246,13 +246,14 @@ test("dev server and Node middleware dual-serve /~spec/, redirect /~/spec*, and 
       assert.match(devSpecHtml, /<title>spec — Knowledgebase<\/title>/)
       assert.equal((devSpecHtml.match(/>llms\.txt</g) || []).length, 1)
       assert.equal((devSpecHtml.match(/>index\.json</g) || []).length, 1)
-      const devHeader = /<header class="topbar">([\s\S]*?)<\/header>/.exec(devSpecHtml)?.[1] || ""
+      const devHeader = /<header class="topbar in-topbar">([\s\S]*?)<\/header>/.exec(devSpecHtml)?.[1] || ""
+      assert.doesNotMatch(devSpecHtml, /(?:href|src)="\/~design\//, "spec dev /~spec/ must never link /~design/ assets")
       assert.ok(!devHeader.includes("base.md"), "embedded topbar must not expose base.md")
       assert.ok(!devHeader.includes("index.json"), "embedded topbar must not expose index.json")
       assert.ok(!devHeader.includes("llms.txt"), "embedded topbar must not expose llms.txt")
       assert.ok(!devHeader.includes("topbar__right"), "embedded topbar must omit empty nav")
       const devDrawer = /<details class="dev-drawer kb-dev-drawer">([\s\S]*?)<\/details>/.exec(devSpecHtml)?.[1] || ""
-      assert.ok(devDrawer.includes('<summary class="dev-drawer__toggle">Artifacts</summary>'))
+      assert.ok(devDrawer.includes('<summary class="in-btn in-btn--ghost in-btn--sm dev-drawer__toggle">Artifacts</summary>'))
       for (const href of ["/~spec/raw/README.md", "/~spec/index.json", "/~spec/llms.txt", "/~spec/comments.json", "/~spec/base.md"]) {
         assert.ok(devDrawer.includes(`href="${href}"`), `missing artifact link ${href}`)
       }
@@ -300,20 +301,20 @@ test("dev server and Node middleware dual-serve /~spec/, redirect /~/spec*, and 
       const embeddedRes = await fetch(`${baseUrl}/~spec/`)
       assert.equal(embeddedRes.status, 200)
       const embeddedHtml = await embeddedRes.text()
-      assert.ok(embeddedHtml.includes('<a class="brand" href="/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+      assert.match(embeddedHtml, /<a class="brand in-brand" href="\/"><span class="in-monogram" data-card-icon="spec" aria-hidden="true"><svg[^>]*data-fleet-icon="spec"[\s\S]*?<\/svg><\/span><span class="brand__label">spec<\/span><\/a>/)
       assert.ok(embeddedHtml.includes('<span class="brand__sep" aria-hidden="true">·</span>'))
       assert.ok(embeddedHtml.includes('<a class="brand brand--sub" href="/~spec/">KB</a>'))
       assert.doesNotMatch(embeddedHtml, /kb__nav-brand/)
-      assert.ok(!embeddedHtml.includes('<a class="brand" href="/~spec/">'))
+      assert.ok(!embeddedHtml.includes('<a class="brand in-brand" href="/~spec/">'))
       assert.equal((embeddedHtml.match(/>llms\.txt</g) || []).length, 1)
       assert.equal((embeddedHtml.match(/>index\.json</g) || []).length, 1)
-      const embeddedHeader = /<header class="topbar">([\s\S]*?)<\/header>/.exec(embeddedHtml)?.[1] || ""
+      const embeddedHeader = /<header class="topbar in-topbar">([\s\S]*?)<\/header>/.exec(embeddedHtml)?.[1] || ""
       assert.ok(!embeddedHeader.includes("base.md"), "embedded topbar must not expose base.md")
       assert.ok(!embeddedHeader.includes("index.json"), "embedded topbar must not expose index.json")
       assert.ok(!embeddedHeader.includes("llms.txt"), "embedded topbar must not expose llms.txt")
       assert.ok(!embeddedHeader.includes("topbar__right"), "embedded topbar must omit empty nav")
       const embeddedDrawer = /<details class="dev-drawer kb-dev-drawer">([\s\S]*?)<\/details>/.exec(embeddedHtml)?.[1] || ""
-      assert.ok(embeddedDrawer.includes('<summary class="dev-drawer__toggle">Artifacts</summary>'))
+      assert.ok(embeddedDrawer.includes('<summary class="in-btn in-btn--ghost in-btn--sm dev-drawer__toggle">Artifacts</summary>'))
       for (const href of ["/~spec/raw/README.md", "/~spec/index.json", "/~spec/llms.txt", "/~spec/comments.json", "/~spec/base.md"]) {
         assert.ok(embeddedDrawer.includes(`href="${href}"`), `missing artifact link ${href}`)
       }
@@ -326,7 +327,7 @@ test("dev server and Node middleware dual-serve /~spec/, redirect /~/spec*, and 
     () => http.createServer((req, res) => customMw(req, res, () => { res.writeHead(404); res.end() })),
     async baseUrl => {
       const html = await (await fetch(`${baseUrl}/~spec/`)).text()
-      assert.ok(html.includes('<a class="brand" href="/app"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+      assert.match(html, /<a class="brand in-brand" href="\/app"><span class="in-monogram" data-card-icon="spec" aria-hidden="true"><svg[^>]*data-fleet-icon="spec"[\s\S]*?<\/svg><\/span><span class="brand__label">spec<\/span><\/a>/)
       assert.ok(html.includes('<a class="brand brand--sub" href="/~spec/">KB</a>'))
       assert.doesNotMatch(html, /kb__nav-brand/)
     }
@@ -338,7 +339,7 @@ test("dev server and Node middleware dual-serve /~spec/, redirect /~/spec*, and 
       () => http.createServer((req, res) => fallbackMw(req, res, () => { res.writeHead(404); res.end() })),
       async baseUrl => {
         const html = await (await fetch(`${baseUrl}/~spec/`)).text()
-        assert.ok(html.includes('<a class="brand" href="/~spec/"><span class="brand__mark" aria-hidden="true">◆</span><span>spec</span></a>'))
+        assert.match(html, /<a class="brand in-brand" href="\/~spec\/"><span class="in-monogram" data-card-icon="spec" aria-hidden="true"><svg[^>]*data-fleet-icon="spec"[\s\S]*?<\/svg><\/span><span class="brand__label">spec<\/span><\/a>/)
         assert.doesNotMatch(html, /spec · spec/)
         assert.doesNotMatch(html, /kb__nav-brand/)
         assert.doesNotMatch(html, /javascript:alert/)
@@ -899,14 +900,14 @@ test("fleet console wires audit, design, and auth chips as labeled clickable bri
         assert.deepEqual(hcProj.toolLinks, {})
 
         const html = await (await fetch(`${baseUrl}/`)).text()
-        assert.match(html, /<a class="pill tool-link" data-tool-bridge="audit" href="https:\/\/audit\.example\.test\/spec\/" target="_blank" rel="noopener noreferrer" aria-label="Open audit dashboard for spec \(opens in new tab\)">audit <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
-        assert.match(html, /<a class="pill tool-link" data-tool-bridge="design" href="https:\/\/design\.example\.test\/" target="_blank" rel="noopener noreferrer" aria-label="Open design system console for spec \(opens in new tab\)">design <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
-        assert.match(html, /<a class="pill tool-link" data-tool-bridge="auth" href="https:\/\/auth\.example\.test\/apps\/spec" target="_blank" rel="noopener noreferrer" aria-label="Open auth settings for spec \(opens in new tab\)">auth <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
+        assert.match(html, /<a class="in-btn in-btn--sm pill tool-link" data-tool-bridge="audit" href="https:\/\/audit\.example\.test\/spec\/" target="_blank" rel="noopener noreferrer" aria-label="Open audit dashboard for spec \(opens in new tab\)">audit <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
+        assert.match(html, /<a class="in-btn in-btn--sm pill tool-link" data-tool-bridge="design" href="https:\/\/design\.example\.test\/" target="_blank" rel="noopener noreferrer" aria-label="Open design system console for spec \(opens in new tab\)">design <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
+        assert.match(html, /<a class="in-btn in-btn--sm pill tool-link" data-tool-bridge="auth" href="https:\/\/auth\.example\.test\/apps\/spec" target="_blank" rel="noopener noreferrer" aria-label="Open auth settings for spec \(opens in new tab\)">auth <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
         assert.match(html, /href="https:\/\/tokens\.example\.test\/custom-app"/)
         assert.doesNotMatch(html, /javascript:alert/)
-        assert.match(html, /<span class="pill">spec<\/span>/)
-        assert.match(html, /<span class="pill pill--info">personal<\/span>/)
-        assert.match(html, /<span class="pill">palette<\/span>/)
+        assert.match(html, /<span class="in-chip pill">spec<\/span>/)
+        assert.match(html, /<span class="in-chip in-chip--info pill--info pill">personal<\/span>/)
+        assert.match(html, /<span class="in-chip pill">palette<\/span>/)
       }
     )
 
@@ -923,9 +924,9 @@ test("fleet console wires audit, design, and auth chips as labeled clickable bri
         }),
       async baseUrl => {
         const html = await (await fetch(`${baseUrl}/`)).text()
-        assert.match(html, /<a class="pill tool-link" data-tool-bridge="audit" href="\/audit\/" aria-label="Open audit knowledgebase">audit<\/a>/)
-        assert.match(html, /<a class="pill tool-link" data-tool-bridge="design" href="https:\/\/github\.com\/polytroper\/design" target="_blank" rel="noopener noreferrer" aria-label="Open design tool repository for spec \(opens in new tab\)">design <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
-        assert.match(html, /<a class="pill tool-link" data-tool-bridge="auth" href="https:\/\/github\.com\/polytroper\/auth" target="_blank" rel="noopener noreferrer" aria-label="Open auth tool repository for spec \(opens in new tab\)">auth <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
+        assert.match(html, /<a class="in-btn in-btn--sm pill tool-link" data-tool-bridge="audit" href="\/audit\/" aria-label="Open audit knowledgebase">audit<\/a>/)
+        assert.match(html, /<a class="in-btn in-btn--sm pill tool-link" data-tool-bridge="design" href="https:\/\/github\.com\/polytroper\/design" target="_blank" rel="noopener noreferrer" aria-label="Open design tool repository for spec \(opens in new tab\)">design <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
+        assert.match(html, /<a class="in-btn in-btn--sm pill tool-link" data-tool-bridge="auth" href="https:\/\/github\.com\/polytroper\/auth" target="_blank" rel="noopener noreferrer" aria-label="Open auth tool repository for spec \(opens in new tab\)">auth <span class="tool-link__icon" aria-hidden="true">↗<\/span><\/a>/)
       }
     )
   } finally {
@@ -943,10 +944,10 @@ test("topbar collapses on multi-link routes, stays uncollapsed on single-link ro
     async baseUrl => {
       for (const route of ["/", "/spec/", "/setup", "/base"]) {
         const html = await (await fetch(`${baseUrl}${route}`)).text()
-        assert.match(html, /<header class="topbar">/, `${route} missing <header class="topbar">`)
+        assert.match(html, /<header class="topbar in-topbar">/, `${route} missing <header class="topbar in-topbar">`)
         assert.match(html, /class="topbar__inner topbar__inner--collapsible" data-topbar/, `${route} missing collapsible topbar`)
         assert.match(html, /aria-expanded="false" aria-controls="topbar-nav" data-nav-toggle/, `${route} missing toggle attrs`)
-        assert.match(html, /<button type="button" class="topbar__toggle"/, `${route} toggle must use .topbar__toggle`)
+        assert.match(html, /<button type="button" class="in-btn in-btn--sm topbar__toggle"/, `${route} toggle must use .topbar__toggle`)
         assert.doesNotMatch(html, /<button[^>]*class="[^"]*\bnav-link\b[^"]*"[^>]*data-nav-toggle/, `${route} toggle must not use .nav-link`)
         assert.match(html, /<noscript><style>\.topbar__inner--collapsible \.topbar__right\{display:flex!important\}\.topbar__toggle\{display:none!important\}<\/style><\/noscript>/, `${route} missing noscript fallback`)
         assert.match(html, /querySelector\("\[data-nav-toggle\]"\)/, `${route} missing TOPBAR_CLIENT_JS`)
@@ -1023,28 +1024,28 @@ test("KB sidebar collapses secondary groups by default, expands active branch, a
       }),
     async baseUrl => {
       const overviewHtml = await (await fetch(`${baseUrl}/spec/`)).text()
-      assert.match(overviewHtml, /<details class="kb__dgroup">\s*<summary class="kb__group kb__dgroup-head">Interface guides/)
-      assert.match(overviewHtml, /<details class="kb__dgroup">\s*<summary class="kb__group kb__dgroup-head">Decisions/)
-      assert.doesNotMatch(overviewHtml, /<details class="kb__dgroup" open/)
+      assert.match(overviewHtml, /<details class="in-tree-group kb__dgroup">\s*<summary class="kb__group kb__dgroup-head">Interface guides/)
+      assert.match(overviewHtml, /<details class="in-tree-group kb__dgroup">\s*<summary class="kb__group kb__dgroup-head">Decisions/)
+      assert.doesNotMatch(overviewHtml, /<details class="in-tree-group kb__dgroup" open/)
 
       assert.match(overviewHtml, /\.kb__dgroup:not\(\[open\]\) > :not\(summary\),\s*\.kb__dir:not\(\[open\]\) > :not\(summary\) \{\s*display: none;/)
-      assert.match(overviewHtml, /\.nav-link, \.topbar__toggle \{[^}]*min-height: 40px;/)
-      assert.match(overviewHtml, /\.kb__link \{[^}]*min-height: 40px;/)
-      assert.match(overviewHtml, /\.dev-drawer__toggle \{[^}]*min-height: 40px;/)
-      assert.match(overviewHtml, /\.dev-drawer__link \{[^}]*min-height: 40px;/)
-      assert.match(overviewHtml, /\.kb__crumbs a \{[^}]*min-height: 40px;/)
+      assert.match(overviewHtml, /\.nav-link \{[^}]*min-height: 36px;/)
+      assert.match(overviewHtml, /\.kb__link \{[^}]*min-height: 36px;/)
+      assert.match(overviewHtml, /\.dev-drawer__toggle \{[^}]*min-height: 36px;/)
+      assert.match(overviewHtml, /\.dev-drawer__link \{[^}]*min-height: 36px;/)
+      assert.match(overviewHtml, /\.kb__crumbs a \{[^}]*min-height: 36px;/)
       assert.doesNotMatch(overviewHtml, /\.kb-ai-bar/)
-      assert.match(overviewHtml, /@media \(max-width: 640px\) \{[\s\S]*?\.kb__dgroup-head, \.kb__dir-head, \.kb__crumbs a[\s\S]*?min-height: 44px;/)
+      assert.match(overviewHtml, /@media \(max-width: 640px\) \{[\s\S]*?\.kb__dgroup-head,[\s\S]*?\.kb__dir-head,[\s\S]*?\.kb__crumbs a[\s\S]*?min-height: 44px;/)
       assert.match(overviewHtml, /@media \(pointer: coarse\) \{[\s\S]*?\.kb__link[\s\S]*?\.dev-drawer__toggle[\s\S]*?\.dev-drawer__link[\s\S]*?min-height: 44px;/)
 
       const guideHtml = await (await fetch(`${baseUrl}/spec/ui/kb-reader/README`)).text()
-      assert.match(guideHtml, /<details class="kb__dgroup" open data-default-open="true">\s*<summary class="kb__group kb__dgroup-head">Interface guides/)
-      assert.match(guideHtml, /<details class="kb__dir" open data-default-open="true">\s*<summary class="kb__dir-head"[^>]*><span class="kb__dir-name">KB reader<\/span><\/summary>/)
-      assert.match(guideHtml, /<details class="kb__dgroup">\s*<summary class="kb__group kb__dgroup-head">Decisions/)
+      assert.match(guideHtml, /<details class="in-tree-group kb__dgroup" open data-default-open="true">\s*<summary class="kb__group kb__dgroup-head">Interface guides/)
+      assert.match(guideHtml, /<details class="in-tree-group kb__dir" open data-default-open="true">\s*<summary class="kb__dir-head"[^>]*><span class="kb__dir-name">KB reader<\/span><\/summary>/)
+      assert.match(guideHtml, /<details class="in-tree-group kb__dgroup">\s*<summary class="kb__group kb__dgroup-head">Decisions/)
 
       const decisionHtml = await (await fetch(`${baseUrl}/spec/decisions/README`)).text()
-      assert.match(decisionHtml, /<details class="kb__dgroup" open data-default-open="true">\s*<summary class="kb__group kb__dgroup-head">Decisions/)
-      assert.match(decisionHtml, /<details class="kb__dgroup">\s*<summary class="kb__group kb__dgroup-head">Interface guides/)
+      assert.match(decisionHtml, /<details class="in-tree-group kb__dgroup" open data-default-open="true">\s*<summary class="kb__group kb__dgroup-head">Decisions/)
+      assert.match(decisionHtml, /<details class="in-tree-group kb__dgroup">\s*<summary class="kb__group kb__dgroup-head">Interface guides/)
     }
   )
 })
@@ -1064,20 +1065,20 @@ test("navigation is deduplicated, plumbing moves into collapsible dev drawers, p
         assert.equal(countHref(fleetHtml, href), 1, `Expected href="${href}" exactly once on /, got ${countHref(fleetHtml, href)}`)
       }
 
-      const headerHtml = /<header class="topbar">([\s\S]*?)<\/header>/.exec(fleetHtml)?.[1] || ""
+      const headerHtml = /<header class="topbar in-topbar">([\s\S]*?)<\/header>/.exec(fleetHtml)?.[1] || ""
       assert.match(headerHtml, /href="\/base"/)
       assert.match(headerHtml, /href="\/setup"/)
       assert.doesNotMatch(headerHtml, /href="\/spec\/"/)
       assert.doesNotMatch(fleetHtml, /class="toolkit-menu"/)
 
-      const heroHtml = /<section class="hero">([\s\S]*?)<\/section>/.exec(fleetHtml)?.[1] || ""
+      const heroHtml = /<section class="in-panel in-panel--focal hero">([\s\S]*?)<\/section>/.exec(fleetHtml)?.[1] || ""
       assert.doesNotMatch(heroHtml, /href="\/base"/)
       assert.doesNotMatch(heroHtml, /href="\/setup"/)
       assert.doesNotMatch(heroHtml, /design:|auth:/)
 
-      const cardHtml = /<article class="card" data-project-card>([\s\S]*?)<\/article>/.exec(fleetHtml)?.[1] || ""
-      assert.match(cardHtml, /<h3 class="card__title">spec<\/h3>/)
-      assert.match(cardHtml, /<a class="btn btn--primary btn-primary card__cta" href="\/spec\/" aria-label="Open spec KB">Open KB<\/a>/)
+      const cardHtml = /<article class="in-panel card" data-project-card>([\s\S]*?)<\/article>/.exec(fleetHtml)?.[1] || ""
+      assert.match(cardHtml, /<h3 class="in-heading card__title">spec<\/h3>/)
+      assert.match(cardHtml, /<a class="in-btn card__cta" href="\/spec\/" aria-label="Open spec KB">Open KB<\/a>/)
       assert.doesNotMatch(cardHtml, /index\.json|llms\.txt/)
 
       const footerHtml = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(fleetHtml)?.[1] || ""
@@ -1089,13 +1090,13 @@ test("navigation is deduplicated, plumbing moves into collapsible dev drawers, p
       assert.match(footerHtml, /auth:/)
 
       const kbHtml = await (await fetch(`${baseUrl}/spec/`)).text()
-      const articleIdx = kbHtml.indexOf("<article class=\"kb__content prose\"")
-      const drawerIdx = kbHtml.indexOf("<details class=\"dev-drawer kb-dev-drawer\">")
+      const articleIdx = kbHtml.indexOf('<article class="in-panel in-prose-doc kb__content prose"')
+      const drawerIdx = kbHtml.indexOf('<details class="dev-drawer kb-dev-drawer">')
       assert.ok(articleIdx > 0 && drawerIdx > articleIdx, "Expected kb-dev-drawer after article on /spec/")
       assert.doesNotMatch(kbHtml, /class="kb-ai-bar"/)
 
       const baseHtml = await (await fetch(`${baseUrl}/base`)).text()
-      const baseHeader = /<header class="topbar">([\s\S]*?)<\/header>/.exec(baseHtml)?.[1] || ""
+      const baseHeader = /<header class="topbar in-topbar">([\s\S]*?)<\/header>/.exec(baseHtml)?.[1] || ""
       assert.doesNotMatch(baseHeader, /base\.md/)
       const baseFooter = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(baseHtml)?.[1] || ""
       assert.match(baseFooter, /<details class="dev-drawer">/)
@@ -1103,9 +1104,9 @@ test("navigation is deduplicated, plumbing moves into collapsible dev drawers, p
       assert.match(baseFooter, /href="\/api\/base"/)
 
       const setupHtml = await (await fetch(`${baseUrl}/setup`)).text()
-      const setupHeader = /<header class="topbar">([\s\S]*?)<\/header>/.exec(setupHtml)?.[1] || ""
+      const setupHeader = /<header class="topbar in-topbar">([\s\S]*?)<\/header>/.exec(setupHtml)?.[1] || ""
       assert.doesNotMatch(setupHeader, /href="\/spec\/"/)
-      assert.match(setupHtml, /class="btn btn--primary btn-primary"/)
+      assert.match(setupHtml, /class="in-btn in-btn--submit"/)
     }
   )
 
@@ -1132,4 +1133,104 @@ test("navigation is deduplicated, plumbing moves into collapsible dev drawers, p
       assert.doesNotMatch(fleetHtml, /javascript:alert/)
     }
   )
+})
+
+test("Indium unauthenticated /~design assets, light mode, fleet icons vs manimator exclusion, and embedded /~spec fallback", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "spec-indium-test-"))
+  const manimatorDir = path.join(tmp, "manimator")
+  const personalDir = path.join(tmp, "dash-app")
+  for (const d of [manimatorDir, personalDir]) {
+    fs.mkdirSync(path.join(d, "docs"), { recursive: true })
+    fs.writeFileSync(path.join(d, "docs/README.md"), "# Demo\n\nBody text.\n")
+  }
+
+  try {
+    // 1. Under active auth (fail-closed), public /~design/{tokens.css,indium.css,fonts/*,icons/*} return 200
+    //    while interactive /~design/ redirects (302), /~design/api/state returns 401, and manimator icon returns 404.
+    await withEphemeralServer(
+      () =>
+        createSpecServer({
+          selfRoot: SPEC_ROOT,
+          authConfig: {
+            publicUrl: "https://spec.example.test",
+            authUrl: "http://127.0.0.1:4140",
+            authPublicUrl: "https://auth.example.test",
+            oidcClientId: "auth_spec_mock",
+            trustProxy: true,
+          },
+        }),
+      async baseUrl => {
+        for (const asset of [
+          "/~design/tokens.css",
+          "/~design/indium.css",
+          "/~design/fonts/inter.css",
+          "/~design/icons/spec-favicon.svg",
+          "/~design/icons/spec.svg",
+        ]) {
+          const r = await fetch(`${baseUrl}${asset}`, { redirect: "manual" })
+          assert.equal(r.status, 200, `${asset} must return 200 unauthenticated, got ${r.status}`)
+        }
+        const maniIcon = await fetch(`${baseUrl}/~design/icons/manimator.svg`, { redirect: "manual" })
+        assert.equal(maniIcon.status, 404)
+        const apiState = await fetch(`${baseUrl}/~design/api/state`, { redirect: "manual" })
+        assert.equal(apiState.status, 401)
+        const pgRes = await fetch(`${baseUrl}/~design/`, { headers: { Accept: "text/html" }, redirect: "manual" })
+        assert.equal(pgRes.status, 302)
+        assert.match(pgRes.headers.get("location") || "", /^https:\/\/auth\.example\.test\/login\?/)
+
+        const statusHtml = await (await fetch(`${baseUrl}/~auth/status`)).text()
+        assert.match(statusHtml, /data-indium-app="spec" data-indium-mode="dark"/)
+        assert.match(statusHtml, /href="\/~design\/tokens\.css"/)
+        assert.match(statusHtml, /href="\/~design\/indium\.css"/)
+        assert.match(statusHtml, /href="\/~design\/icons\/spec-favicon\.svg"/)
+        assert.match(statusHtml, /data-fleet-icon="spec"/)
+      }
+    )
+
+    // 2. Fleet card icons for personal apps vs neutral monogram for manimator and Hack Club repos + ?mode=light
+    await withEphemeralServer(
+      () =>
+        createSpecServer({
+          projects: [
+            { slug: "spec", name: "spec", repoRoot: SPEC_ROOT, isSelf: true },
+            { slug: "dash", name: "dash", repoRoot: personalDir, ownership: "personal", tools: ["spec"] },
+            { slug: "manimator", name: "manimator", repoRoot: manimatorDir, ownership: "hackclub", themePolicy: "project-custom", tools: ["spec"] },
+          ],
+          authConfig: { trustProxy: false },
+        }),
+      async baseUrl => {
+        const html = await (await fetch(`${baseUrl}/`)).text()
+        assert.match(html, /data-card-icon="spec"/)
+        assert.match(html, /data-fleet-icon="spec"/)
+        assert.match(html, /data-card-icon="dash"/)
+        assert.match(html, /data-fleet-icon="dash"/)
+        assert.match(html, /data-card-monogram="manimator"/)
+        assert.doesNotMatch(html, /data-fleet-icon="manimator"/)
+        assert.doesNotMatch(html, /data-card-icon="manimator"/)
+
+        const lightHtml = await (await fetch(`${baseUrl}/?mode=light`)).text()
+        assert.match(lightHtml, /data-indium-mode="light"/)
+        assert.match(lightHtml, /spec-favicon\.svg\?mode=light/)
+      }
+    )
+
+    // 3. Embedded /~spec/ on Hack Club manimator emits ZERO /~design/ URLs and renders self-contained fallback CSS
+    const maniMw = createSpecMiddleware({ rootDir: manimatorDir, autoSync: false })
+    await withEphemeralServer(
+      () => http.createServer((req, res) => maniMw(req, res, () => { res.writeHead(404); res.end("not found") })),
+      async baseUrl => {
+        const res = await fetch(`${baseUrl}/~spec/`)
+        assert.equal(res.status, 200)
+        const html = await res.text()
+        assert.ok(!html.includes("/~design/"), "embedded manimator /~spec/ must never reference /~design/")
+        assert.match(html, /--in-shell:/)
+        assert.match(html, /class="in-app-shell in-shell"/)
+        assert.match(html, /class="in-tree-link kb__link/)
+        assert.match(html, /data-card-monogram="manimator"/)
+        assert.doesNotMatch(html, /data-fleet-icon="manimator"/)
+      }
+    )
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
 })

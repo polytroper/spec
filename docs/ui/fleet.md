@@ -1,4 +1,4 @@
-<!-- sources: src/server/render.mjs, src/server/styles.mjs, src/server/client.mjs, src/server/server.mjs, src/theme/palette.mjs, src/core/tools.mjs -->
+<!-- sources: src/server/render.mjs, src/server/styles.mjs, src/server/client.mjs, src/server/server.mjs, src/theme/palette.mjs, src/core/tools.mjs, design.config.json -->
 
 # Fleet Console
 
@@ -32,6 +32,7 @@ Serve as the fast, scannable launchpad across every registered repository's know
 - **2026-12-27:** Enforce a high-contrast dual-layer `:focus-visible` ring (`3px solid var(--focus-ring)`, `2px` offset, `2px var(--bg)` separation halo) across all root console links, buttons, and inputs — preserving primary CTA fill contrast on focus — and add `tabindex="-1"` to `<main id="main">` so skip-link activation retains visible keyboard focus without horizontal overflow.
 - **2026-12-27:** Deduplicate topbar and hero navigation (`Base spec` and `+ Setup` live only in the topbar; hero keeps project count only), replace repeated card links with plain `<h3>` titles and one prominent `Open KB` primary CTA (`.btn--primary.btn-primary.card__cta`) per project, tuck runtime badges (`design`, `auth`) and machine-readable endpoints (`api/projects`, `base.md`, per-project `index.json`/`llms.txt`) into a collapsed footer `<details class="dev-drawer">`, raise desktop `.tool-link` chips to `>= 36px` (zero tiny tap targets at `1440x900`), and support opt-in cross-tool links via `SPEC_TOOLKIT_LINKS` in a topbar `Tools` menu.
 - **2026-12-27:** Switch topbar **Sign out** form action to `/~auth/logout` and deep-link `auth` tool bridge chips for non-`auth` projects directly to `${authBase}/apps/<slug>` ([ADR-0012](../decisions/0012-tilde-prefixed-in-project-tool-routes.md)).
+- **2026-12-29:** Adopt the Indium fleet design system (`data-indium-app="spec"`, default dark mode with footer dark/light toggle, `3px` horizon spine, single `.in-panel--focal` hero card, neutral gray card panels, `BookMarked` topbar icon, per-app fleet icons from `vendor/design/exports/fleet-icons.mjs` with neutral generic monograms for `manimator` and Hack Club projects, and unauthenticated public `/~design/{tokens.css,indium.css,fonts/*,icons/*}` assets) ([ADR-0014](../decisions/0014-adopt-indium-fleet-design-system.md)).
 
 ## Screenshots
 

@@ -2,7 +2,6 @@ import path from "node:path"
 import { normalizeProject } from "../src/core/config.mjs"
 import { syncTools } from "../src/core/tools.mjs"
 import { createProjectSpecHandler, normalizeEncodedTilde } from "../src/server/project_handler.mjs"
-import { loadTheme } from "../src/theme/palette.mjs"
 
 /**
  * Zero-dependency Node/Connect/Express middleware serving a project's spec KB at /~spec/.
@@ -15,6 +14,7 @@ export function createSpecMiddleware({
   appHref = "/",
   autoSync = true,
   theme = null,
+  designAssetsBase = undefined,
 } = {}) {
   const absRoot = path.resolve(rootDir)
   const bp = String(basePath || "/~spec").replace(/\/+$/, "")
@@ -27,8 +27,9 @@ export function createSpecMiddleware({
     basePath: bp,
     centralMode: false,
     appHref,
-    theme: theme || loadTheme(),
+    theme: theme || null,
     authActive: false,
+    designAssetsBase,
   })
 
   return function specMiddleware(req, res, next) {

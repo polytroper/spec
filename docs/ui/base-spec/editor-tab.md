@@ -22,3 +22,4 @@ Provide a fast, minimal Markdown editor for updating the shared Standard Base Sp
 
 - **2026-12-26:** Omit formatting toolbars and markdown-syntax help copy to keep the editor sleek and immediate ([ADR-0009](../../decisions/0009-editable-standard-base-spec.md)).
 - **2026-12-26:** Gate `PUT /api/base` and `POST /api/base/reset` with `authorizeRequest`, `isSameOriginRequest`, and a 256 KB body cap for fail-closed safety ([ADR-0009](../../decisions/0009-editable-standard-base-spec.md)).
+- **2026-12-29:** Use Indium `.in-textarea--mono` editor and invariant `.in-btn--submit` (Save), `.in-btn--ghost` (Cancel), and `.in-btn--danger` (Reset to default) buttons ([ADR-0014](../../decisions/0014-adopt-indium-fleet-design-system.md)).

@@ -22,3 +22,4 @@ Let users inspect an existing git repository's stack, ownership, AI guides, and 
 - **2026-12-26:** Inspect repositories read-only before mutating anything on disk so users verify ownership (`personal` vs `hackclub`) and detected adapter first.
 - **2026-12-26:** Preserve existing `docs/*`, `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` files, appending only the idempotent `spec:managed` block and writing `docs/onboarding-context.md`.
 - **2026-12-27:** Update adapter preview heading and snippets to `/~spec/` ([ADR-0012](../../decisions/0012-tilde-prefixed-in-project-tool-routes.md)).
+- **2026-12-29:** Use Indium `.in-btn--select` (`aria-pressed`) for selected repository rows and `.in-diagram-slab` around the recommended `/~spec/` adapter snippet ([ADR-0014](../../decisions/0014-adopt-indium-fleet-design-system.md)).

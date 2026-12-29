@@ -22,3 +22,4 @@ Provide a minimal, clear status view for OIDC sign-in, sign-out confirmation, ca
 - **2026-12-26:** Mount all `spec` OIDC routes under `/__auth/*` so the registered `auth` project KB (`/auth/`) never collides ([ADR-0011](../decisions/0011-native-oidc-auth-and-cf-access-bypass.md)).
 - **2026-12-26:** Reuse the shared shell, single `<h1>`, semantic status pills, and zero-hardcoded-hex styles from `src/server/styles.mjs` for consistent dark contrast.
 - **2026-12-27:** Canonicalize OIDC auth routes under `/~auth/*` (plus `/~auth` -> `302 /~auth/status`) while keeping legacy `/__auth/*` active and widening `spec_oidc` cookie `Path=/` ([ADR-0012](../decisions/0012-tilde-prefixed-in-project-tool-routes.md)).
+- **2026-12-29:** Render auth status on Indium with public unauthenticated `/~design/{tokens.css,indium.css,fonts/*,icons/*}` assets and `.in-btn--submit` / `.in-btn--ghost` actions ([ADR-0014](../decisions/0014-adopt-indium-fleet-design-system.md)).

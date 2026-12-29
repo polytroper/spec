@@ -5,7 +5,7 @@ import { SPEC_ROOT, withEphemeralServer } from "../src/core/env.mjs"
 import { createSpecServer } from "../src/server/server.mjs"
 import { auditNoRogueHex } from "../src/theme/palette.mjs"
 
-test("root console and pages expose high-contrast :focus-visible rings and focusable <main>", async () => {
+test("root console and pages expose Indium shell, high-contrast :focus-visible rings, and focusable <main>", async () => {
   await withEphemeralServer(
     () =>
       createSpecServer({
@@ -22,8 +22,11 @@ test("root console and pages expose high-contrast :focus-visible rings and focus
       }),
     async baseUrl => {
       const fleetHtml = await (await fetch(`${baseUrl}/`)).text()
+      assert.match(fleetHtml, /<html lang="en" data-indium-app="spec" data-indium-mode="dark">/)
+      assert.match(fleetHtml, /<body class="in-app">/)
+      assert.match(fleetHtml, /<div class="in-app-shell in-shell">/)
       assert.match(fleetHtml, /<a class="skip-link" href="#main">/)
-      assert.match(fleetHtml, /<main id="main" tabindex="-1" class="page-shell">/)
+      assert.match(fleetHtml, /<main id="main" tabindex="-1" class="in-body page-shell">/)
 
       const styleMatch = /<style>([\s\S]*?)<\/style>/.exec(fleetHtml)
       assert.ok(styleMatch, "Expected inline <style> on /")
@@ -42,18 +45,16 @@ test("root console and pages expose high-contrast :focus-visible rings and focus
         ".skip-link:focus-visible",
         ".brand:focus-visible",
         ".nav-link:focus-visible",
-        ".nav-link--accent:focus-visible",
-        ".btn:focus-visible",
-        ".btn--primary:focus-visible",
-        ".btn--ghost:focus-visible",
-        ".input:focus-visible",
         ".card__title a:focus-visible",
         ".dev-preview-link:focus-visible",
-        ".site-footer a:focus-visible",
       ]
       for (const sel of requiredSelectors) {
         assert.ok(css.includes(sel), `Expected ${sel} rule in inline stylesheet`)
       }
+      const indiumCss = await (await fetch(`${baseUrl}/~design/indium.css`)).text()
+      assert.ok(indiumCss.includes(".in-btn:focus-visible"), "Expected .in-btn:focus-visible in indium.css")
+      assert.ok(indiumCss.includes(".in-nav-item:focus-visible"), "Expected .in-nav-item:focus-visible in indium.css")
+      assert.ok(indiumCss.includes(".in-input:focus-visible"), "Expected .in-input:focus-visible in indium.css")
 
       for (const route of ["/spec/", "/~spec/", "/base", "/setup"]) {
         const html = await (await fetch(`${baseUrl}${route}`)).text()
@@ -65,6 +66,9 @@ test("root console and pages expose high-contrast :focus-visible rings and focus
   const hexAudit = auditNoRogueHex([
     path.join(SPEC_ROOT, "src/server/styles.mjs"),
     path.join(SPEC_ROOT, "src/server/render.mjs"),
+    path.join(SPEC_ROOT, "src/server/client.mjs"),
+    path.join(SPEC_ROOT, "src/server/server.mjs"),
+    path.join(SPEC_ROOT, "src/server/project_handler.mjs"),
   ])
   assert.equal(hexAudit.ok, true, hexAudit.findings.map(f => f.msg).join("; "))
 })
