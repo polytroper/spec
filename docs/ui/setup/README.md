@@ -12,8 +12,8 @@ Provide a focused, two-pane control surface for discovering local repositories, 
 ## Expected User Interactions
 
 - Switch between [Onboard existing repo](onboard-existing-tab.md) (`#tab-onboard`) and [Create new project](create-new-tab.md) (`#tab-new`) via the `role="tablist"` segmented control.
-- Configure slug, display name, description, ownership (`personal` or `hackclub`), personal tools (`spec`, `audit`, `design`, `auth`), submodule installation, and git hook installation in the right-hand form.
-- Changing ownership automatically toggles default tool checkboxes (`personal`: all four; `hackclub`: `spec` only).
+- Configure slug, display name, description, ownership (`personal` or `hackclub`), personal tools (`spec`, `audit`, `design`, `auth`, optional `dash`), depth-1 `spec.tools.lock.json` materialization, and git hook installation in the right-hand form.
+- Changing ownership automatically toggles default tool checkboxes (`personal`: `spec, audit, design, auth`; `hackclub`: `spec` only; `dash` stays optional).
 - Submit to run `POST /setup/onboard` (same-origin CSRF checked; path contained inside `SPEC_SCAN_DIRS`); results show created/updated/preserved counts, warnings, an **Open KB** link, and a copyable AI Synthesis Prompt.
 - Scope boundary: never deletes or overwrites existing `docs/` files or un-managed sections of `AGENTS.md`.
 
@@ -23,6 +23,7 @@ Provide a focused, two-pane control surface for discovering local repositories, 
 - **2026-12-26:** Hide deprecated `palette` from `/setup` tool checkboxes and default personal setups to `spec, audit, design, auth` ([ADR-0007](../../decisions/0007-adopt-auth-personal-tool-and-origin-delegation.md), [ADR-0008](../../decisions/0008-adopt-design-and-deprecate-palette.md)).
 - **2026-12-26:** Remove multi-sentence intro prose from the `/setup` hero and repo list header for a sleeker tool-first layout ([ADR-0009](../../decisions/0009-editable-standard-base-spec.md)).
 - **2026-12-27:** Remove the redundant raw `/spec/` link from the topbar so navigation stays focused on `All projects` and `Base spec`.
+- **2026-12-29:** Switch onboarding tool installation copy to `spec.tools.lock.json` depth-1 checkouts and `--frozen` worktree hooks ([ADR-0013](../../decisions/0013-tool-lockfile-and-shared-bare-cache.md)).
 
 ## Screenshots
 

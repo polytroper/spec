@@ -39,7 +39,7 @@ Commands:
   read <docPath>               Print raw markdown for a document inside docs/
   comments                     List KB review comments from tmp/kb_comments.jsonl
   check                        Run KB integrity checks (sources, ADRs, links, manifest, comments)
-  sync                         Pull latest vendor/<tool> submodules (cooldown-throttled, fail-open)
+  sync                         Sync vendor/<tool> checkouts from spec.tools.lock.json (cooldown-throttled, fail-open)
   hooks <install|status>       Install or inspect .githooks auto-sync hooks
   inspect                      Inspect an existing repo for AI context, stack, and tools
   onboard                      Onboard an existing repo or create a new spec-enabled project
@@ -61,13 +61,16 @@ Options:
   --ownership=MODE             personal | hackclub
   --tools=LIST                 Comma-separated tools (spec,audit,design,auth)
   --create                     Create directory and initialize git repo during onboard
-  --no-submodules              Skip adding vendor/<tool> submodules during onboard
+  --no-submodules              Skip materializing vendor/<tool> checkouts during onboard (alias: --no-tools)
+  --no-tools                   Skip materializing vendor/<tool> checkouts during onboard
   --no-hooks                   Skip installing .githooks during onboard
   --no-register                Skip writing to host registries during onboard
   --no-sync                    Skip fail-open tool sync when starting spec dev
   --force                      Bypass cooldown during sync
-  --check                      Check whether vendor/<tool> submodules are behind remote
-  --commit                     Commit updated vendor/<tool> submodule pointer bumps
+  --frozen                     Materialize exact locked SHAs from spec.tools.lock.json without updating
+  --migrate-submodules         Migrate managed vendor/<tool> .gitmodules entries to spec.tools.lock.json
+  --check                      Check whether vendor/<tool> checkouts are behind remote
+  --commit                     Commit updated spec.tools.lock.json (or legacy submodule) bumps
   --quiet                      Suppress warning output during sync
   --status=STATE               Filter comments by status (open|resolved)
   --path=DOC                   Filter comments by document path
@@ -221,6 +224,8 @@ async function main() {
       force: Boolean(flags.force),
       check: Boolean(flags.check),
       commit: Boolean(flags.commit),
+      frozen: Boolean(flags.frozen),
+      migrateSubmodules: Boolean(flags["migrate-submodules"]),
       quiet: Boolean(flags.quiet),
       ...(cooldownSec !== undefined ? { cooldownSec } : {}),
     })
@@ -284,7 +289,7 @@ async function main() {
       ownership: typeof flags.ownership === "string" ? flags.ownership : null,
       tools,
       create: Boolean(flags.create),
-      installSubmodules: !flags["no-submodules"],
+      installSubmodules: !flags["no-submodules"] && !flags["no-tools"],
       installHooks: !flags["no-hooks"],
       register: !flags["no-register"],
       projectsFile: resolveProjectsFile(typeof flags.projects === "string" ? flags.projects : null),

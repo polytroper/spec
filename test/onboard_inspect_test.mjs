@@ -5,6 +5,7 @@ import path from "node:path"
 import test from "node:test"
 import { execFileSync } from "node:child_process"
 import { inspectRepo, isPathAllowed, onboardRepo } from "../src/core/onboard.mjs"
+import { readToolsLock, VENDOR_TOOL_GITIGNORE_LINES } from "../src/core/tools.mjs"
 
 test("inspectRepo discovers AI context, stack, ownership, and preserves existing docs on onboard", () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "spec-onboard-test-"))
@@ -107,6 +108,48 @@ test("inspectRepo discovers AI context, stack, ownership, and preserves existing
     assert.match(newEng, /\/~spec\//)
     assert.ok(fs.existsSync(path.join(newRepo, "audit.config.mjs")))
     assert.ok(fs.existsSync(auditFile))
+
+    // Onboarding with installSubmodules: true writes spec.tools.lock.json (no .gitmodules) and per-tool .gitignore
+    const specBare = path.join(tmp, "spec-bare.git")
+    const specSeed = path.join(tmp, "spec-seed")
+    const cacheDir = path.join(tmp, "cache")
+    const lockRepo = path.join(tmp, "locked-app")
+    execFileSync("git", ["init", "--bare", "-b", "main", specBare], { cwd: tmp, stdio: "ignore" })
+    fs.mkdirSync(specSeed)
+    execFileSync("git", ["init", "-b", "main"], { cwd: specSeed, stdio: "ignore" })
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: specSeed, stdio: "ignore" })
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: specSeed, stdio: "ignore" })
+    fs.writeFileSync(path.join(specSeed, "package.json"), "{}\n")
+    execFileSync("git", ["add", "."], { cwd: specSeed, stdio: "ignore" })
+    execFileSync("git", ["commit", "-m", "spec init"], { cwd: specSeed, stdio: "ignore" })
+    execFileSync("git", ["remote", "add", "origin", specBare], { cwd: specSeed, stdio: "ignore" })
+    execFileSync("git", ["push", "-u", "origin", "main"], { cwd: specSeed, stdio: "ignore" })
+    const specSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: specSeed, encoding: "utf8" }).trim()
+
+    const resLocked = onboardRepo({
+      dir: lockRepo,
+      slug: "locked-app",
+      name: "Locked App",
+      ownership: "personal",
+      tools: ["spec"],
+      create: true,
+      installSubmodules: true,
+      installHooks: true,
+      register: false,
+      cacheDir,
+      toolRepoUrls: { spec: specBare },
+      projectsFile,
+      auditRegistryFile: auditFile,
+    })
+    assert.equal(resLocked.ok, true)
+    assert.equal(fs.existsSync(path.join(lockRepo, ".gitmodules")), false)
+    assert.equal(readToolsLock(lockRepo)?.tools?.spec?.commit, specSha)
+    assert.ok(fs.existsSync(path.join(lockRepo, "vendor/spec/package.json")))
+    const giLines = fs.readFileSync(path.join(lockRepo, ".gitignore"), "utf8").split(/\r?\n/).map(l => l.trim())
+    for (const rule of VENDOR_TOOL_GITIGNORE_LINES) {
+      assert.ok(giLines.includes(rule), `Missing .gitignore rule ${rule}`)
+    }
+    assert.ok(!giLines.includes("/vendor/") && !giLines.includes("vendor/"))
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }

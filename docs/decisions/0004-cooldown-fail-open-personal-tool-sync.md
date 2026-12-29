@@ -1,6 +1,6 @@
 # ADR-0004: Sync `vendor/<tool>` submodules cooldown-throttled, fail-open, and unstaged
 
-- **Status:** accepted
+- **Status:** superseded by [0013](0013-tool-lockfile-and-shared-bare-cache.md)
 - **Date:** 2026-12-26
 - **Deciders:** polytroper
 

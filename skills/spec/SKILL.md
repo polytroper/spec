@@ -26,8 +26,8 @@ description: >-
    - On the central console, browse `/<slug>/`, `/base` (edit the shared Base Standard Spec), and `/setup` to onboard or create projects.
    - Follow the portable dev-server contract: honor `PORT`/`HOST`, serve cleanly from `/`, mount `/~spec/`, and respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` (optional `dev` block in `spec.config.json`).
 4. **Personal tools sync**:
-   - Run `./bin/spec-sync` to pull latest `vendor/<tool>` submodules (`spec`, `audit`, `design`, `auth` — cooldown-throttled, fail-open, leaves bumps unstaged).
-   - Use `./bin/spec-sync --check` to inspect outdated tools or `./bin/spec-sync --commit` to commit pointer bumps explicitly.
+   - Run `./bin/spec-sync` to update depth-1 `vendor/<tool>` checkouts tracked in `spec.tools.lock.json` (`spec`, `audit`, `design`, `auth`, optional `dash` — backed by `~/.cache/spec/repos/<tool>.git`, cooldown-throttled, fail-open, leaves lockfile bumps unstaged).
+   - Use `./bin/spec-sync --frozen` to materialize exact locked SHAs without updating, `./bin/spec-sync --check` to inspect outdated tools, `./bin/spec-sync --commit` to commit lockfile bumps explicitly, or `spec sync --migrate-submodules` to convert legacy `.gitmodules` repos.
 5. **Authentication for personal web apps (`auth`)**:
    - Default personal web apps to `polytroper/auth` (`vendor/auth`, `auth.indy.rip`) for Cloudflare Access app/policy management, `/etc/<app>/env` JWT sync, WebAuthn passkey SSO, OIDC 1.0 (PKCE `S256`), and origin verification (`adapters/node-auth.mjs` or `*_AUTH_URL=http://127.0.0.1:4140`).
    - Keep private `vendor/auth` and `vendor/design` off Hack Club (`github.com/hackclub/`) repositories by default.

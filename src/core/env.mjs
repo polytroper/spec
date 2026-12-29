@@ -37,6 +37,12 @@ export function resolveSessionsFile(override = null) {
   return path.join(os.homedir(), ".config/spec/sessions.json")
 }
 
+export function resolveSpecCacheDir(override = null) {
+  if (override) return path.resolve(override)
+  if (process.env.SPEC_CACHE_DIR) return path.resolve(process.env.SPEC_CACHE_DIR)
+  return path.join(os.homedir(), ".cache/spec")
+}
+
 export function resolveScanDirs(override = null) {
   const raw = override !== null ? override : (process.env.SPEC_SCAN_DIRS || "")
   const list = Array.isArray(raw)

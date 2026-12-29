@@ -1,6 +1,0 @@
-[submodule "vendor/auth"]
-	path = vendor/auth
-	url = https://github.com/polytroper/auth.git
-[submodule "vendor/design"]
-	path = vendor/design
-	url = https://github.com/polytroper/design.git

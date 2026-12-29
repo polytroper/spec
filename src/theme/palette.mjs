@@ -3,6 +3,7 @@ import path from "node:path"
 import { execFileSync } from "node:child_process"
 import { SPEC_ROOT } from "../core/env.mjs"
 import { gitOut } from "../core/git.mjs"
+import { readToolsLock, syncTools } from "../core/tools.mjs"
 
 export const DESIGN_REPO_URL = "https://github.com/polytroper/design"
 export const PALETTE_REPO_URL = "https://github.com/polytroper/palette"
@@ -292,15 +293,33 @@ export function auditNoRogueHex(filePaths = []) {
 export function syncPaletteSubmodule(specRoot = SPEC_ROOT) {
   const designDir = path.join(specRoot, "vendor/design")
   const legacyDir = path.join(specRoot, "vendor/palette")
-  const subPath = fs.existsSync(designDir) ? "vendor/design" : fs.existsSync(legacyDir) ? "vendor/palette" : null
-  if (!subPath) {
-    throw new Error(`Design/palette submodule missing at ${designDir}`)
+  const lock = readToolsLock(specRoot)
+  const toolId = lock?.tools?.design
+    ? "design"
+    : lock?.tools?.palette
+      ? "palette"
+      : fs.existsSync(designDir)
+        ? "design"
+        : fs.existsSync(legacyDir)
+          ? "palette"
+          : null
+  if (!toolId) {
+    throw new Error(`Design/palette checkout missing at ${designDir}`)
   }
+  const subPath = `vendor/${toolId}`
   const submoduleDir = path.join(specRoot, subPath)
   const before = gitOut(["rev-parse", "--short", "HEAD"], submoduleDir)
-  execFileSync("git", ["-C", specRoot, "submodule", "update", "--remote", subPath], {
-    stdio: "inherit",
-  })
+  if (lock?.tools?.[toolId]) {
+    const syncRes = syncTools({ rootDir: specRoot, tools: [toolId], force: true })
+    if (syncRes.hadError) {
+      const errMsg = syncRes.results?.find(r => r.status === "error")?.error || `Failed to sync ${toolId}`
+      throw new Error(errMsg)
+    }
+  } else {
+    execFileSync("git", ["-C", specRoot, "-c", "submodule.recurse=false", "submodule", "update", "--remote", subPath], {
+      stdio: "inherit",
+    })
+  }
   const after = gitOut(["rev-parse", "--short", "HEAD"], submoduleDir)
   const theme = loadTheme(specRoot)
   const contrast = auditThemeContrast(theme)

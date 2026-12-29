@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "tools": {
+    "auth": {
+      "path": "vendor/auth",
+      "repoUrl": "https://github.com/polytroper/auth.git",
+      "commit": "722de1d0acc035b3c408d917ef8842444f98213f"
+    },
+    "design": {
+      "path": "vendor/design",
+      "repoUrl": "https://github.com/polytroper/design.git",
+      "commit": "acd758c972e257968fc200e30b7be99637038f1b"
+    }
+  }
+}

@@ -19,15 +19,23 @@ import {
   collectRecentCommits,
   detectCurrentBranch,
   detectOwnership,
+  gitOut,
   gitRun,
   isGitRepo,
   listSubmodules,
 } from "./git.mjs"
 import {
   PERSONAL_TOOLS,
+  TOOLS_LOCK_FILE,
   defaultToolsForOwnership,
+  ensureVendorToolGitignore,
+  fetchLatestToBareCache,
   installSyncHooks,
+  isMaterializedAtCommit,
+  materializeToolCheckout,
+  readToolsLock,
   renderRepoSyncScript,
+  writeToolsLock,
 } from "./tools.mjs"
 
 const MANAGED_START = "<!-- spec:managed:start -->"
@@ -174,17 +182,26 @@ export function discoverAiContext(repoRoot) {
 export function detectExistingTools(repoRoot) {
   const submodules = listSubmodules(repoRoot)
   const subPaths = new Set(submodules.map(s => s.path))
+  const toolsLock = readToolsLock(repoRoot)
+  const lockedTools = toolsLock ? Object.keys(toolsLock.tools) : []
+  const lockPaths = new Set(toolsLock ? Object.values(toolsLock.tools).map(t => t.path) : [])
+  const hasTool = (rel, marker) =>
+    lockPaths.has(rel) ||
+    subPaths.has(rel) ||
+    fs.existsSync(path.join(repoRoot, rel, marker))
   return {
     hasSpecConfig: fs.existsSync(path.join(repoRoot, "spec.config.json")),
     hasAuditConfig: fs.existsSync(path.join(repoRoot, "audit.config.mjs")) || fs.existsSync(path.join(repoRoot, "audit.config.json")),
+    hasToolsLock: Boolean(toolsLock),
+    lockedTools,
     hasSyncScript: fs.existsSync(path.join(repoRoot, "bin/spec-sync")),
     hasGitHooksDir: fs.existsSync(path.join(repoRoot, ".githooks")),
-    vendorSpec: subPaths.has("vendor/spec") || fs.existsSync(path.join(repoRoot, "vendor/spec/package.json")),
-    vendorAudit: subPaths.has("vendor/audit") || fs.existsSync(path.join(repoRoot, "vendor/audit/package.json")),
-    vendorDesign:
-      subPaths.has("vendor/design") ||
-      fs.existsSync(path.join(repoRoot, "vendor/design/palettes/indy/palette.css")),
-    vendorPalette: subPaths.has("vendor/palette") || fs.existsSync(path.join(repoRoot, "vendor/palette/palette.css")),
+    vendorSpec: hasTool("vendor/spec", "package.json"),
+    vendorAudit: hasTool("vendor/audit", "package.json"),
+    vendorDesign: hasTool("vendor/design", "palettes/indy/palette.css"),
+    vendorAuth: hasTool("vendor/auth", "package.json"),
+    vendorDash: hasTool("vendor/dash", "package.json"),
+    vendorPalette: hasTool("vendor/palette", "palette.css"),
     submodules,
   }
 }
@@ -241,6 +258,7 @@ export function inspectRepo(repoRoot) {
 
   const plannedChanges = [
     { path: "spec.config.json", action: existingTools.hasSpecConfig ? "update" : "create" },
+    { path: TOOLS_LOCK_FILE, action: existingTools.hasToolsLock ? "update" : "create" },
     { path: "bin/spec-sync", action: existingTools.hasSyncScript ? "update" : "create" },
     { path: ".githooks/post-checkout", action: "install" },
     { path: ".githooks/post-merge", action: "install" },
@@ -330,7 +348,7 @@ function renderManagedAgentsBlock({ name, tools, ownership, themePolicy }) {
     "- Before changing a UI page, tab, or complex component, read its dedicated spec under `docs/ui/` (`## Purpose`, `## Expected User Interactions`, `## Decision Log`) and update it in the same change.",
     "- Update relevant docs/ADRs in the same change as consequential behavior or architecture changes.",
     "- Check `tmp/kb_comments.jsonl` for open human review notes from the KB UI.",
-    `- Enabled personal tools: \`${toolList}\`. Keep them up to date with \`./bin/spec-sync\` (cooldown-throttled, fail-open; pointer bumps stay unstaged until committed or \`./bin/spec-sync --commit\`).`,
+    `- Enabled personal tools: \`${toolList}\`. Keep them up to date with \`./bin/spec-sync\` (cooldown-throttled, fail-open; lockfile bumps stay unstaged until committed or \`./bin/spec-sync --commit\`).`,
     "- Dev server contract: honor `PORT` and `HOST`, serve cleanly from `/` with `/~spec/` mounted in dev, and respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` so any reverse proxy can expose branch previews automatically.",
     paletteLine,
     ...(authLine ? [authLine] : []),
@@ -442,8 +460,12 @@ export function onboardRepo({
   tools: rawTools = null,
   create = false,
   installSubmodules = true,
+  installTools = undefined,
   installHooks = true,
   register = true,
+  cacheDir = null,
+  localSeedDirs = null,
+  toolRepoUrls = null,
   projectsFile = resolveProjectsFile(),
   auditRegistryFile = resolveAuditRegistryFile(),
   specRoot = SPEC_ROOT,
@@ -487,9 +509,11 @@ export function onboardRepo({
     return true
   }
 
-  // Starter README / .gitignore
+  // Starter README / .gitignore (per-tool vendor ignores — never blanket /vendor/)
   writeIfMissing("README.md", `# ${name}\n\n${description || "Project onboarded with spec."}\n`)
-  if (ensureGitignoreLines(absRoot, ["tmp/kb_comments.jsonl", "tmp/spec-sync-state.json"])) {
+  const giChanged = ensureGitignoreLines(absRoot, ["tmp/kb_comments.jsonl", "tmp/spec-sync-state.json"])
+  const vendorGiChanged = ensureVendorToolGitignore(absRoot)
+  if (giChanged || vendorGiChanged) {
     updated.push(".gitignore")
   }
 
@@ -515,7 +539,8 @@ export function onboardRepo({
   // bin/spec-sync
   const syncPath = path.join(absRoot, "bin/spec-sync")
   const hadSync = fs.existsSync(syncPath)
-  atomicWriteFile(syncPath, renderRepoSyncScript(), { mode: 0o755 })
+  const isSelfSpec = fs.existsSync(path.join(absRoot, "src/core/tools.mjs"))
+  atomicWriteFile(syncPath, renderRepoSyncScript({ isSelfSpec }), { mode: 0o755 })
   fs.chmodSync(syncPath, 0o755)
   ;(hadSync ? updated : created).push("bin/spec-sync")
 
@@ -625,21 +650,89 @@ export function onboardRepo({
     )
   }
 
-  // Submodule installation (fail-open with warnings)
-  if (installSubmodules && isGitRepo(absRoot)) {
-    const existingSubs = new Set(listSubmodules(absRoot).map(s => s.path))
+  // Tool lockfile & depth-1 cache-backed materialization (fail-open with warnings; never adds .gitmodules)
+  const shouldInstallTools = installTools !== undefined ? Boolean(installTools) : Boolean(installSubmodules)
+  if (shouldInstallTools && isGitRepo(absRoot)) {
+    const existingLock = readToolsLock(absRoot)
+    const nextLockTools = existingLock ? { ...existingLock.tools } : {}
+    let touchedLock = false
     for (const toolId of tools) {
       const def = PERSONAL_TOOLS[toolId]
       if (!def) continue
       if (path.resolve(absRoot) === path.resolve(specRoot) && toolId === "spec") continue
       if (slug === toolId) continue
-      if (existingSubs.has(def.submodulePath) || fs.existsSync(path.join(absRoot, def.submodulePath, ".git"))) {
-        preserved.push(def.submodulePath)
+      const relPath = def.submodulePath
+      const existingEntry = existingLock?.tools?.[toolId] || null
+      const repoUrl = (toolRepoUrls && typeof toolRepoUrls === "object" && toolRepoUrls[toolId]) || existingEntry?.repoUrl || def.repoUrl
+      const targetAbs = path.join(absRoot, relPath)
+
+      if (existingEntry?.commit) {
+        if (isMaterializedAtCommit(targetAbs, existingEntry.commit)) {
+          preserved.push(relPath)
+        } else {
+          const mat = materializeToolCheckout({
+            rootDir: absRoot,
+            toolId,
+            relPath,
+            repoUrl,
+            commit: existingEntry.commit,
+            cacheDir,
+            localSeedDirs,
+          })
+          if (mat.ok) created.push(relPath)
+          else warnings.push(`Could not materialize ${relPath} (${repoUrl}): ${mat.error}`)
+        }
+        nextLockTools[toolId] = { path: relPath, repoUrl, commit: existingEntry.commit }
+        touchedLock = true
         continue
       }
-      const res = gitRun(["submodule", "add", def.repoUrl, def.submodulePath], absRoot, { timeout: 60000 })
-      if (res.ok) created.push(def.submodulePath)
-      else warnings.push(`Could not add submodule ${def.submodulePath} (${def.repoUrl}): ${res.stderr}`)
+
+      if (fs.existsSync(path.join(targetAbs, ".git"))) {
+        const curSha = gitOut(["rev-parse", "HEAD"], targetAbs)
+        if (curSha && /^[0-9a-f]{40}$/i.test(curSha)) {
+          nextLockTools[toolId] = { path: relPath, repoUrl, commit: curSha.toLowerCase() }
+          touchedLock = true
+          preserved.push(relPath)
+          continue
+        }
+      }
+
+      const latest = fetchLatestToBareCache({
+        toolId,
+        repoUrl,
+        cacheDir,
+        rootDir: absRoot,
+        relPath,
+        localSeedDirs,
+        allowLocalFallback: true,
+      })
+      if (!latest.ok) {
+        warnings.push(`Could not resolve ${relPath} (${repoUrl}): ${latest.error}`)
+        continue
+      }
+      const mat = materializeToolCheckout({
+        rootDir: absRoot,
+        toolId,
+        relPath,
+        repoUrl,
+        commit: latest.commit,
+        cacheDir,
+        localSeedDirs,
+      })
+      if (mat.ok) {
+        nextLockTools[toolId] = { path: relPath, repoUrl, commit: latest.commit }
+        touchedLock = true
+        created.push(relPath)
+      } else {
+        warnings.push(`Could not materialize ${relPath} (${repoUrl}): ${mat.error}`)
+      }
+    }
+
+    if (touchedLock) {
+      const lockRes = writeToolsLock(absRoot, nextLockTools)
+      if (lockRes.created) created.push(TOOLS_LOCK_FILE)
+      else if (lockRes.changed) updated.push(TOOLS_LOCK_FILE)
+      else preserved.push(TOOLS_LOCK_FILE)
     }
   }
 

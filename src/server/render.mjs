@@ -517,7 +517,7 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme, auth 
           : `<span class="pill pill--ok">public</span>`
       const requiredNote = t.id === "spec" ? " (core)" : ""
       return `<label class="tool-option" for="tool-${escapeAttr(t.id)}">
-        <input id="tool-${escapeAttr(t.id)}" type="checkbox" name="tool" value="${escapeAttr(t.id)}" checked>
+        <input id="tool-${escapeAttr(t.id)}" type="checkbox" name="tool" value="${escapeAttr(t.id)}" data-default-personal="${t.defaultPersonal ? "1" : "0"}" data-default-hackclub="${t.defaultHackClub ? "1" : "0"}"${t.defaultPersonal ? " checked" : ""}>
         <span>
           <span class="tool-option__title">${escapeHtml(t.name)}${escapeHtml(requiredNote)} ${visBadge}</span><br>
           <span class="tool-option__desc">${escapeHtml(t.description)}</span>
@@ -601,15 +601,15 @@ export function renderSetupHtml({ scanDirs = [], toolsCatalog = [], theme, auth 
           <label class="tool-option" for="opt-submodules">
             <input id="opt-submodules" type="checkbox" checked>
             <span>
-              <span class="tool-option__title">Install vendor/&lt;tool&gt; submodules</span><br>
-              <span class="tool-option__desc">Fails open with a warning if a private submodule cannot be fetched.</span>
+              <span class="tool-option__title">Materialize vendor/&lt;tool&gt; checkouts</span><br>
+              <span class="tool-option__desc">Locks tool SHAs in spec.tools.lock.json and materializes depth-1 checkouts from the local bare cache (fails open if a private repo cannot be fetched).</span>
             </span>
           </label>
           <label class="tool-option" for="opt-hooks">
             <input id="opt-hooks" type="checkbox" checked>
             <span>
               <span class="tool-option__title">Install auto-sync git hooks</span><br>
-              <span class="tool-option__desc">Runs cooldown-throttled bin/spec-sync on post-checkout and post-merge (leaves bumps unstaged).</span>
+              <span class="tool-option__desc">Runs bin/spec-sync --frozen on post-checkout and post-merge to materialize locked SHAs in new worktrees without dirtying spec.tools.lock.json.</span>
             </span>
           </label>
         </div>

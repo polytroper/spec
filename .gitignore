@@ -2,3 +2,9 @@ tmp/
 *.log
 .DS_Store
 node_modules/
+/vendor/spec/
+/vendor/audit/
+/vendor/design/
+/vendor/auth/
+/vendor/dash/
+/vendor/palette/

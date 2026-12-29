@@ -5,12 +5,19 @@ import path from "node:path"
 import test from "node:test"
 import { execFileSync } from "node:child_process"
 import {
+  TOOLS_LOCK_FILE,
+  VENDOR_TOOL_GITIGNORE_LINES,
   defaultToolsForOwnership,
   installSyncHooks,
+  isMaterializedAtCommit,
+  readToolsLock,
+  renderRepoSyncScript,
   resolveProjectToolLinks,
   resolveToolBaseUrls,
   sanitizeHttpUrl,
+  serializeToolsLock,
   syncTools,
+  writeToolsLock,
 } from "../src/core/tools.mjs"
 
 const FILE_PROTO_ENV = {
@@ -287,4 +294,291 @@ test("sanitizeHttpUrl, resolveToolBaseUrls, and resolveProjectToolLinks handle o
   assert.equal(fallbackLinks.auth.source, "repo")
   assert.equal(fallbackLinks.auth.external, true)
   assert.match(fallbackLinks.auth.ariaLabel, /auth/i)
+})
+
+function initUpstreamTool(tmp, name, files) {
+  const bare = path.join(tmp, `${name}-upstream.git`)
+  const seed = path.join(tmp, `${name}-seed`)
+  git(["init", "--bare", "-b", "main", bare], tmp)
+  fs.mkdirSync(seed, { recursive: true })
+  git(["init", "-b", "main"], seed)
+  git(["config", "user.name", "Test"], seed)
+  git(["config", "user.email", "test@example.com"], seed)
+  for (const [rel, content] of Object.entries(files)) {
+    const abs = path.join(seed, rel)
+    fs.mkdirSync(path.dirname(abs), { recursive: true })
+    fs.writeFileSync(abs, content, "utf8")
+  }
+  git(["add", "."], seed)
+  git(["commit", "-m", `${name} v1`], seed)
+  git(["remote", "add", "origin", bare], seed)
+  git(["push", "-u", "origin", "main"], seed)
+  const sha = git(["rev-parse", "HEAD"], seed)
+  return { bare, seed, sha }
+}
+
+function commitAndPush(seed, files, message) {
+  for (const [rel, content] of Object.entries(files)) {
+    const abs = path.join(seed, rel)
+    fs.mkdirSync(path.dirname(abs), { recursive: true })
+    fs.writeFileSync(abs, content, "utf8")
+  }
+  git(["add", "."], seed)
+  git(["commit", "-m", message], seed)
+  git(["push", "origin", "main"], seed)
+  return git(["rev-parse", "HEAD"], seed)
+}
+
+function makeMinimalPathDir(tmp) {
+  const binDir = path.join(tmp, "min-bin")
+  fs.mkdirSync(binDir, { recursive: true })
+  for (const cmd of ["node", "git", "bash", "sh", "dirname", "pwd", "env"]) {
+    try {
+      const resolved = execFileSync("which", [cmd], { encoding: "utf8" }).trim().split(/\r?\n/)[0]
+      if (resolved) fs.symlinkSync(resolved, path.join(binDir, cmd))
+    } catch {}
+  }
+  return binDir
+}
+
+test("spec.tools.lock.json deterministic schema, lifecycle, and fast --frozen worktree materialization", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "spec-lock-test-"))
+  const cacheDir = path.join(tmp, "cache")
+  const parent = path.join(tmp, "parent")
+  const wt = path.join(tmp, "wt")
+  try {
+    const specUp = initUpstreamTool(tmp, "spec", { "src/cli.mjs": "export {}\n" })
+    const designUp = initUpstreamTool(tmp, "design", { "palettes/indy/palette.css": ":root { --bg: #111111; }\n" })
+
+    // Deterministic serialization regardless of input key order
+    const serialized = serializeToolsLock({
+      schemaVersion: 1,
+      tools: {
+        spec: { commit: specUp.sha.toUpperCase(), repoUrl: specUp.bare, path: "vendor/spec" },
+        design: { commit: designUp.sha.toUpperCase(), path: "vendor/design", repoUrl: designUp.bare },
+      },
+    })
+    assert.deepEqual(Object.keys(JSON.parse(serialized)), ["schemaVersion", "tools"])
+    assert.deepEqual(Object.keys(JSON.parse(serialized).tools), ["design", "spec"])
+    assert.deepEqual(Object.keys(JSON.parse(serialized).tools.design), ["path", "repoUrl", "commit"])
+    assert.equal(JSON.parse(serialized).tools.design.commit, designUp.sha.toLowerCase())
+
+    fs.mkdirSync(parent)
+    git(["init", "-b", "main"], parent)
+    git(["config", "user.name", "Test"], parent)
+    git(["config", "user.email", "test@example.com"], parent)
+    fs.writeFileSync(path.join(parent, ".gitignore"), VENDOR_TOOL_GITIGNORE_LINES.join("\n") + "\ntmp/\n")
+    writeToolsLock(parent, {
+      spec: { path: "vendor/spec", repoUrl: specUp.bare, commit: specUp.sha },
+      design: { path: "vendor/design", repoUrl: designUp.bare, commit: designUp.sha },
+    })
+    git(["add", "."], parent)
+    git(["commit", "-m", "initial lockfile"], parent)
+
+    // --frozen populates bare cache & depth-1 checkouts without touching lockfile
+    const frozenRes = syncTools({ rootDir: parent, frozen: true, cacheDir, quiet: true })
+    assert.equal(frozenRes.ok, true)
+    assert.equal(frozenRes.frozen, true)
+    assert.deepEqual(frozenRes.updated.sort(), ["vendor/design", "vendor/spec"])
+    assert.equal(isMaterializedAtCommit(path.join(parent, "vendor/design"), designUp.sha), true)
+    assert.equal(git(["-C", path.join(parent, "vendor/design"), "rev-parse", "--short", "HEAD"], parent), designUp.sha.slice(0, 7))
+    assert.equal(git(["status", "--porcelain"], parent), "")
+
+    // Warm --frozen into a brand-new empty git worktree uses local cache only
+    git(["worktree", "add", "-b", "wt-frozen", wt], parent)
+    assert.equal(fs.existsSync(path.join(wt, "vendor/design")), false)
+    const t0 = performance.now()
+    const wtRes = syncTools({ rootDir: wt, frozen: true, cacheDir, quiet: true })
+    const elapsedMs = performance.now() - t0
+    assert.equal(wtRes.ok, true)
+    assert.equal(wtRes.results.every(r => r.source === "cache"), true)
+    assert.equal(isMaterializedAtCommit(path.join(wt, "vendor/spec"), specUp.sha), true)
+    assert.equal(isMaterializedAtCommit(path.join(wt, "vendor/design"), designUp.sha), true)
+    assert.ok(elapsedMs < 1000, `Expected fast cache materialization, got ${elapsedMs.toFixed(1)}ms`)
+
+    // Push v2 to design upstream
+    const designV2 = commitAndPush(designUp.seed, { "palettes/indy/palette.css": ":root { --bg: #222222; }\n" }, "design v2")
+
+    // --check reports outdated without mutating lockfile or vendor/
+    const chk1 = syncTools({ rootDir: parent, check: true, cacheDir, quiet: true })
+    assert.equal(chk1.ok, false)
+    assert.deepEqual(chk1.outdated, ["design"])
+    assert.equal(readToolsLock(parent).tools.design.commit, designUp.sha)
+    assert.match(fs.readFileSync(path.join(parent, "vendor/design/palettes/indy/palette.css"), "utf8"), /#111111/)
+
+    // Normal sync updates lockfile unstaged and materializes v2
+    const sync1 = syncTools({ rootDir: parent, nowMs: 1_000_000, cacheDir, quiet: true })
+    assert.equal(sync1.ok, true)
+    assert.deepEqual(sync1.updated, ["vendor/design"])
+    assert.equal(readToolsLock(parent).tools.design.commit, designV2)
+    assert.match(fs.readFileSync(path.join(parent, "vendor/design/palettes/indy/palette.css"), "utf8"), /#222222/)
+    assert.equal(git(["diff", "--cached", "--name-only"], parent), "")
+    assert.match(git(["status", "--porcelain"], parent), /spec\.tools\.lock\.json/)
+
+    // Cooldown skips repeated sync
+    const sync2 = syncTools({ rootDir: parent, nowMs: 1_000_500, cooldownSec: 21600, cacheDir, quiet: true })
+    assert.equal(sync2.skipped, true)
+    assert.equal(sync2.reason, "cooldown")
+
+    // --commit commits ONLY spec.tools.lock.json
+    const syncCommit = syncTools({ rootDir: parent, commit: true, cacheDir, quiet: true })
+    assert.equal(syncCommit.committed, true)
+    assert.equal(git(["status", "--porcelain"], parent), "")
+
+    // --check now passes
+    const chk2 = syncTools({ rootDir: parent, check: true, cacheDir, quiet: true })
+    assert.equal(chk2.ok, true)
+
+    // --force with broken upstream fails open
+    writeToolsLock(parent, {
+      spec: { path: "vendor/spec", repoUrl: path.join(tmp, "missing-spec.git"), commit: specUp.sha },
+    })
+    const failOpen = syncTools({ rootDir: parent, force: true, cacheDir, quiet: true })
+    assert.equal(failOpen.ok, true)
+    assert.equal(failOpen.hadError, true)
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test("standalone bin/spec-sync bootstraps vendor/spec and locked tools with no vendor/spec or global spec on PATH", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "spec-bootstrap-test-"))
+  const cacheDir = path.join(tmp, "cache")
+  const fakeHome = path.join(tmp, "home")
+  const parent = path.join(tmp, "host-app")
+  try {
+    fs.mkdirSync(fakeHome, { recursive: true })
+    const specUp = initUpstreamTool(tmp, "spec", {
+      "src/cli.mjs": "process.exit(0)\n",
+    })
+    const designUp = initUpstreamTool(tmp, "design", {
+      "palettes/indy/palette.css": ":root { --ink: #eeeeee; }\n",
+    })
+    fs.mkdirSync(path.join(parent, "bin"), { recursive: true })
+    git(["init", "-b", "main"], parent)
+    const syncScript = path.join(parent, "bin/spec-sync")
+    fs.writeFileSync(syncScript, renderRepoSyncScript(), { mode: 0o755 })
+    fs.chmodSync(syncScript, 0o755)
+    writeToolsLock(parent, {
+      spec: { path: "vendor/spec", repoUrl: specUp.bare, commit: specUp.sha },
+      design: { path: "vendor/design", repoUrl: designUp.bare, commit: designUp.sha },
+    })
+    const minBin = makeMinimalPathDir(tmp)
+
+    execFileSync(syncScript, ["--frozen"], {
+      cwd: parent,
+      env: {
+        PATH: minBin,
+        HOME: fakeHome,
+        SPEC_CACHE_DIR: cacheDir,
+        SPEC_NO_HOME_BIN: "1",
+      },
+      encoding: "utf8",
+    })
+
+    assert.ok(fs.existsSync(path.join(cacheDir, "repos/spec.git/HEAD")))
+    assert.ok(fs.existsSync(path.join(cacheDir, "repos/design.git/HEAD")))
+    assert.ok(fs.existsSync(path.join(parent, "vendor/spec/src/cli.mjs")))
+    assert.ok(fs.existsSync(path.join(parent, "vendor/design/palettes/indy/palette.css")))
+    assert.equal(git(["-C", path.join(parent, "vendor/design"), "rev-parse", "--short", "HEAD"], parent), designUp.sha.slice(0, 7))
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test("--migrate-submodules preserves on-disk files and vendor/javascript/, removes cyclic .gitmodules, and keeps worktrees <1s", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "spec-migrate-test-"))
+  const cacheDir = path.join(tmp, "cache")
+  const parent = path.join(tmp, "rails-app")
+  const wt = path.join(tmp, "rails-wt")
+  const prevCacheEnv = process.env.SPEC_CACHE_DIR
+  process.env.SPEC_CACHE_DIR = cacheDir
+  try {
+    const specUp = initUpstreamTool(tmp, "spec", { "src/cli.mjs": "export {}\n" })
+    const designUp = initUpstreamTool(tmp, "design", { "palettes/indy/palette.css": ":root { --bg: #000000; }\n" })
+    // Add cyclic .gitmodules entries inside both upstreams
+    const specSha = commitAndPush(
+      specUp.seed,
+      { ".gitmodules": `[submodule "vendor/design"]\n\tpath = vendor/design\n\turl = ${designUp.bare}\n` },
+      "cyclic link to design"
+    )
+    const designSha = commitAndPush(
+      designUp.seed,
+      { ".gitmodules": `[submodule "vendor/spec"]\n\tpath = vendor/spec\n\turl = ${specUp.bare}\n` },
+      "cyclic link to spec"
+    )
+
+    fs.mkdirSync(path.join(parent, "vendor/javascript"), { recursive: true })
+    fs.mkdirSync(path.join(parent, "bin"), { recursive: true })
+    git(["init", "-b", "main"], parent)
+    git(["config", "user.name", "Test"], parent)
+    git(["config", "user.email", "test@example.com"], parent)
+    fs.writeFileSync(path.join(parent, "vendor/javascript/application.js"), "console.log('keep')\n")
+    fs.writeFileSync(path.join(parent, "spec.config.json"), JSON.stringify({ tools: ["spec", "design"] }))
+    fs.writeFileSync(path.join(parent, "bin/spec-sync"), "#!/usr/bin/env bash\nexit 0\n", { mode: 0o755 })
+    git(["submodule", "add", specUp.bare, "vendor/spec"], parent)
+    git(["submodule", "add", designUp.bare, "vendor/design"], parent)
+    git(["add", "."], parent)
+    git(["commit", "-m", "initial legacy submodules"], parent)
+
+    // Pre-migration vendor/<tool>/.git are gitfiles
+    assert.equal(fs.lstatSync(path.join(parent, "vendor/spec/.git")).isFile(), true)
+    assert.equal(fs.lstatSync(path.join(parent, "vendor/design/.git")).isFile(), true)
+
+    // --commit refuses when unrelated staged edits exist
+    fs.writeFileSync(path.join(parent, "unrelated.txt"), "staged\n")
+    git(["add", "unrelated.txt"], parent)
+    const blocked = syncTools({ rootDir: parent, migrateSubmodules: true, commit: true, cacheDir, quiet: true })
+    assert.equal(blocked.ok, false)
+    assert.equal(blocked.migrated, false)
+    assert.equal(fs.existsSync(path.join(parent, ".gitmodules")), true)
+    git(["reset", "HEAD", "--", "unrelated.txt"], parent)
+    fs.rmSync(path.join(parent, "unrelated.txt"))
+
+    // Migrate cleanly with --commit
+    const res = syncTools({ rootDir: parent, migrateSubmodules: true, commit: true, cacheDir, quiet: true })
+    assert.equal(res.ok, true)
+    assert.equal(res.migrated, true)
+    assert.equal(res.committed, true)
+
+    // On-disk files preserved, .git converted to standalone cache-backed directories
+    assert.ok(fs.existsSync(path.join(parent, "vendor/spec/src/cli.mjs")))
+    assert.ok(fs.existsSync(path.join(parent, "vendor/design/palettes/indy/palette.css")))
+    assert.equal(fs.lstatSync(path.join(parent, "vendor/spec/.git")).isDirectory(), true)
+    assert.equal(fs.lstatSync(path.join(parent, "vendor/design/.git")).isDirectory(), true)
+    assert.ok(fs.existsSync(path.join(parent, "vendor/spec/.git/objects/info/alternates")))
+    assert.ok(fs.existsSync(path.join(parent, "vendor/design/.git/objects/info/alternates")))
+    assert.equal(fs.existsSync(path.join(parent, "vendor/spec/vendor/design/.git")), false)
+    assert.equal(fs.existsSync(path.join(parent, ".gitmodules")), false)
+    assert.doesNotMatch(git(["config", "--local", "--list"], parent), /^submodule\./m)
+
+    // vendor/javascript/ remains tracked and NOT ignored; per-tool rules exist without blanket /vendor/
+    assert.equal(git(["ls-files", "vendor/javascript/application.js"], parent), "vendor/javascript/application.js")
+    assert.throws(() => execFileSync("git", ["check-ignore", "vendor/javascript/application.js"], { cwd: parent, stdio: "ignore" }))
+    const giLines = fs.readFileSync(path.join(parent, ".gitignore"), "utf8").split(/\r?\n/).map(l => l.trim())
+    for (const rule of VENDOR_TOOL_GITIGNORE_LINES) {
+      assert.ok(giLines.includes(rule), `Missing .gitignore rule ${rule}`)
+    }
+    assert.ok(!giLines.includes("/vendor/") && !giLines.includes("vendor/"))
+
+    const lock = readToolsLock(parent)
+    assert.equal(lock.tools.spec.commit, specSha)
+    assert.equal(lock.tools.design.commit, designSha)
+
+    // git worktree add + git submodule update --init --recursive finishes in <1s with zero nested clones
+    const wtEnv = { ...FILE_PROTO_ENV, SPEC_CACHE_DIR: cacheDir }
+    const t0 = performance.now()
+    git(["worktree", "add", "-b", "wt-check", wt], parent, wtEnv)
+    git(["submodule", "update", "--init", "--recursive"], wt, wtEnv)
+    const elapsedMs = performance.now() - t0
+    assert.ok(elapsedMs < 1000, `Expected worktree add + submodule update <1000ms, got ${elapsedMs.toFixed(1)}ms`)
+    assert.ok(fs.existsSync(path.join(wt, "vendor/spec/src/cli.mjs")))
+    assert.ok(fs.existsSync(path.join(wt, "vendor/design/palettes/indy/palette.css")))
+    assert.equal(fs.existsSync(path.join(wt, "vendor/spec/vendor/design/.git")), false)
+    assert.equal(git(["-C", path.join(wt, "vendor/design"), "rev-parse", "HEAD"], wt), designSha)
+  } finally {
+    if (prevCacheEnv === undefined) delete process.env.SPEC_CACHE_DIR
+    else process.env.SPEC_CACHE_DIR = prevCacheEnv
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
 })

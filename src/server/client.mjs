@@ -399,7 +399,7 @@ export const SETUP_CLIENT_JS = `(() => {
     repoPanel.hidden = nextMode !== "onboard";
     newPathField.hidden = nextMode !== "new";
     if (nextMode === "new") {
-      inspectBox.innerHTML = '<p class="kb__comments-empty">Creates a new git repo under the selected root with starter KB docs, agent guides, hooks, and personal tool submodules.</p>';
+      inspectBox.innerHTML = '<p class="kb__comments-empty">Creates a new git repo under the selected root with starter KB docs, agent guides, hooks, and spec.tools.lock.json checkouts.</p>';
       applyToolDefaults(ownershipInput.value);
     }
   }
@@ -408,8 +408,10 @@ export const SETUP_CLIENT_JS = `(() => {
     for (const cb of toolChecks) {
       if (cb.value === "spec") {
         cb.checked = true;
+      } else if (ownership === "hackclub") {
+        cb.checked = cb.dataset.defaultHackclub === "1";
       } else {
-        cb.checked = ownership !== "hackclub";
+        cb.checked = cb.dataset.defaultPersonal !== "0";
       }
     }
   }
