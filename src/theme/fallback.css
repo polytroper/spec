@@ -221,6 +221,23 @@ body.in-app {
   flex-shrink: 0;
 }
 
+.in-monogram:has(svg) {
+  width: 30px;
+  height: 30px;
+  background-color: var(--in-inset);
+  color: var(--in-ink);
+  border: 0;
+}
+
+.in-monogram svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: currentColor;
+  --ic-acc: var(--in-accent-tone);
+}
+
 .in-nav {
   display: flex;
   flex-wrap: wrap;

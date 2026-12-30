@@ -31,7 +31,12 @@ import {
 } from "../core/oidc.mjs"
 import { discoverRepos, inspectRepo, isPathAllowed, onboardRepo } from "../core/onboard.mjs"
 import { listToolsCatalog, resolveProjectToolLinks, resolveToolBaseUrls } from "../core/tools.mjs"
-import { loadFleetIcons, loadTheme } from "../theme/palette.mjs"
+import {
+  isExcludedFromFleetIcons,
+  loadFleetIcons,
+  loadTheme,
+  resolveProjectFaviconSlug,
+} from "../theme/palette.mjs"
 import {
   createProjectSpecHandler,
   isSameOriginRequest,
@@ -39,6 +44,7 @@ import {
   readJsonBody,
   resolveIndiumMode,
   sendJson,
+  sendSvgFavicon,
   sendText,
   setSecurityHeaders,
 } from "./project_handler.mjs"
@@ -68,7 +74,7 @@ function wantsBrowserLoginRedirect(req, pathname, method) {
   if (pathname.startsWith("/api/") || pathname === "/base.md" || pathname === "/base/raw") return false
   if (pathname === "/setup/discover" || pathname === "/setup/inspect" || pathname === "/setup/onboard") return false
   if (/^\/~design\/api(?:\/|$)/i.test(pathname)) return false
-  if (/^\/(?:~spec|[^/]+)\/(?:index\.json|llms\.txt|comments(?:\.json)?|base\.md|base\/raw|raw\/|asset\/)/i.test(pathname)) {
+  if (/^\/(?:~spec|[^/]+)\/(?:favicon\.svg|index\.json|llms\.txt|comments(?:\.json)?|base\.md|base\/raw|raw\/|asset\/)/i.test(pathname)) {
     return false
   }
   return true
@@ -270,6 +276,26 @@ export function createSpecServer({
         },
         { headOnly, authActive }
       )
+      return
+    }
+    if (pathname === "/favicon.svg") {
+      if (method !== "GET" && method !== "HEAD") {
+        setSecurityHeaders(res, { authActive })
+        res.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" })
+        res.end("Method Not Allowed\n")
+        return
+      }
+      const icons = await fleetIconsReady
+      let svg = ""
+      if (icons?.available && icons.getFleetIcon("spec")) {
+        svg = icons.renderFleetFaviconSvg("spec", { mode: activeMode })
+      } else {
+        const staticIconPath = path.join(selfRoot, "assets/icon.svg")
+        if (fs.existsSync(staticIconPath)) {
+          svg = fs.readFileSync(staticIconPath, "utf8")
+        }
+      }
+      sendSvgFavicon(req, res, svg, { headOnly, maxAge: 3600 })
       return
     }
     if (pathname === "/favicon.ico") {
@@ -932,11 +958,14 @@ export function createDevSpecServer({
   basePath = "/~spec",
   baseSpecFile = resolveBaseSpecFile(),
   theme = null,
+  specRoot = SPEC_ROOT,
 } = {}) {
   const absRoot = path.resolve(rootDir)
   const bp = String(basePath || "/~spec").replace(/\/+$/, "")
   const project = normalizeProject({ repoRoot: absRoot }, { defaultRoot: absRoot })
-  const resolvedTheme = theme || loadTheme(SPEC_ROOT, { forceFallback: true })
+  const resolvedTheme = theme || loadTheme(specRoot, { forceFallback: true })
+  const allowFleetIcons = !isExcludedFromFleetIcons(project)
+  const iconsReady = allowFleetIcons ? loadFleetIcons(specRoot, { repoRoot: absRoot }) : Promise.resolve(null)
   const handler = createProjectSpecHandler({
     project,
     basePath: bp,
@@ -944,11 +973,13 @@ export function createDevSpecServer({
     theme: resolvedTheme,
     authActive: false,
     baseSpecFile,
-    specRoot: SPEC_ROOT,
+    specRoot,
     designAssetsBase: null,
   })
 
   return http.createServer(async (req, res) => {
+    const method = req.method || "GET"
+    const headOnly = method === "HEAD"
     const rawUrl = req.url || "/"
     const qIdx = rawUrl.indexOf("?")
     const rawPathOnly = qIdx >= 0 ? rawUrl.slice(0, qIdx) : rawUrl
@@ -972,6 +1003,19 @@ export function createDevSpecServer({
       sendJson(res, 200, { ok: true, mode: "dev", slug: project.slug, basePath: `${bp}/` })
       return
     }
+    if (pathname === "/favicon.svg") {
+      if (method !== "GET" && method !== "HEAD") {
+        setSecurityHeaders(res)
+        res.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" })
+        res.end("Method Not Allowed\n")
+        return
+      }
+      const fleetIcons = (await iconsReady) || null
+      const favSlug = resolveProjectFaviconSlug(project, { centralMode: false, fleetIcons })
+      const svg = favSlug ? fleetIcons.renderFleetFaviconSvg(favSlug, { mode: activeMode }) : ""
+      sendSvgFavicon(req, res, svg, { headOnly, maxAge: 3600 })
+      return
+    }
     if (pathname === "/favicon.ico") {
       setSecurityHeaders(res)
       res.writeHead(204)
@@ -986,10 +1030,23 @@ export function createDevSpecServer({
     }
     const handled = await handler(req, res, { mode: activeMode })
     if (!handled) {
+      const fleetIcons = (await iconsReady) || null
+      const favSlug = resolveProjectFaviconSlug(project, { centralMode: false, fleetIcons })
+      const faviconHref = favSlug ? `${bp}/favicon.svg${activeMode === "light" ? "?mode=light" : ""}` : null
       sendText(
         res,
         404,
-        renderNotFoundHtml({ message: "Not found.", backHref: `${bp}/`, theme: resolvedTheme, mode: activeMode, designAssetsBase: null, specRoot: SPEC_ROOT }),
+        renderNotFoundHtml({
+          message: "Not found.",
+          backHref: `${bp}/`,
+          theme: resolvedTheme,
+          mode: activeMode,
+          designAssetsBase: null,
+          faviconHref,
+          project,
+          allowFleetIcons,
+          specRoot,
+        }),
         "text/html; charset=utf-8"
       )
     }

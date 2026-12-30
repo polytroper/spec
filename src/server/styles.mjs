@@ -175,6 +175,7 @@ main[tabindex="-1"]:focus-visible {
   user-select: none;
 }
 .brand--sub {
+  gap: 7px;
   color: var(--in-muted);
   font-family: var(--in-font-mono);
   font-size: 13px;
@@ -184,6 +185,19 @@ main[tabindex="-1"]:focus-visible {
 .brand--sub:hover,
 .brand--sub:focus-visible {
   color: var(--in-ink);
+}
+.in-monogram--sm {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+.in-monogram--sm:has(svg) {
+  width: 24px;
+  height: 24px;
+}
+.in-monogram--sm svg {
+  width: 15px;
+  height: 15px;
 }
 .in-monogram--neutral {
   background-color: var(--in-inset);
@@ -349,24 +363,34 @@ main[tabindex="-1"]:focus-visible {
   gap: 10px;
   min-width: 0;
 }
-.card__monogram svg {
+.in-monogram svg {
   --ic-acc: var(--in-accent-tone);
 }
-.card__monogram[data-card-icon="dash"] svg { --ic-acc: var(--in-c-accent-dash, var(--in-accent-tone)); }
-.card__monogram[data-card-icon="spec"] svg { --ic-acc: var(--in-c-accent-spec, var(--in-accent-tone)); }
-.card__monogram[data-card-icon="design"] svg { --ic-acc: var(--in-c-accent-design, var(--in-accent-tone)); }
-.card__monogram[data-card-icon="auth"] svg { --ic-acc: var(--in-c-accent-auth, var(--in-accent-tone)); }
-.card__monogram[data-card-icon="audit"] svg { --ic-acc: var(--in-c-accent-audit, var(--in-accent-tone)); }
-.card__monogram[data-card-icon="sims"] svg { --ic-acc: var(--in-c-accent-sims, var(--in-accent-tone)); }
-.card__monogram[data-card-icon="zip"] svg { --ic-acc: var(--in-c-accent-zip, var(--in-accent-tone)); }
+.in-monogram[data-card-icon="dash"] svg { --ic-acc: var(--in-c-accent-dash, var(--in-accent-tone)); }
+.in-monogram[data-card-icon="spec"] svg { --ic-acc: var(--in-c-accent-spec, var(--in-accent-tone)); }
+.in-monogram[data-card-icon="design"] svg { --ic-acc: var(--in-c-accent-design, var(--in-accent-tone)); }
+.in-monogram[data-card-icon="auth"] svg { --ic-acc: var(--in-c-accent-auth, var(--in-accent-tone)); }
+.in-monogram[data-card-icon="audit"] svg { --ic-acc: var(--in-c-accent-audit, var(--in-accent-tone)); }
+.in-monogram[data-card-icon="sims"] svg { --ic-acc: var(--in-c-accent-sims, var(--in-accent-tone)); }
+.in-monogram[data-card-icon="zip"] svg { --ic-acc: var(--in-c-accent-zip, var(--in-accent-tone)); }
 
-:root[data-indium-mode="light"] .card__monogram[data-card-icon="dash"] svg { --ic-acc: var(--in-c-light-accent-dash, var(--in-accent-tone)); }
-:root[data-indium-mode="light"] .card__monogram[data-card-icon="spec"] svg { --ic-acc: var(--in-c-light-accent-spec, var(--in-accent-tone)); }
-:root[data-indium-mode="light"] .card__monogram[data-card-icon="design"] svg { --ic-acc: var(--in-c-light-accent-design, var(--in-accent-tone)); }
-:root[data-indium-mode="light"] .card__monogram[data-card-icon="auth"] svg { --ic-acc: var(--in-c-light-accent-auth, var(--in-accent-tone)); }
-:root[data-indium-mode="light"] .card__monogram[data-card-icon="audit"] svg { --ic-acc: var(--in-c-light-accent-audit, var(--in-accent-tone)); }
-:root[data-indium-mode="light"] .card__monogram[data-card-icon="sims"] svg { --ic-acc: var(--in-c-light-accent-sims, var(--in-accent-tone)); }
-:root[data-indium-mode="light"] .card__monogram[data-card-icon="zip"] svg { --ic-acc: var(--in-c-light-accent-zip, var(--in-accent-tone)); }
+:root[data-indium-mode="light"] .in-monogram[data-card-icon="dash"] svg { --ic-acc: var(--in-c-light-accent-dash, var(--in-accent-tone)); }
+:root[data-indium-mode="light"] .in-monogram[data-card-icon="spec"] svg { --ic-acc: var(--in-c-light-accent-spec, var(--in-accent-tone)); }
+:root[data-indium-mode="light"] .in-monogram[data-card-icon="design"] svg { --ic-acc: var(--in-c-light-accent-design, var(--in-accent-tone)); }
+:root[data-indium-mode="light"] .in-monogram[data-card-icon="auth"] svg { --ic-acc: var(--in-c-light-accent-auth, var(--in-accent-tone)); }
+:root[data-indium-mode="light"] .in-monogram[data-card-icon="audit"] svg { --ic-acc: var(--in-c-light-accent-audit, var(--in-accent-tone)); }
+:root[data-indium-mode="light"] .in-monogram[data-card-icon="sims"] svg { --ic-acc: var(--in-c-light-accent-sims, var(--in-accent-tone)); }
+:root[data-indium-mode="light"] .in-monogram[data-card-icon="zip"] svg { --ic-acc: var(--in-c-light-accent-zip, var(--in-accent-tone)); }
+
+@media (prefers-color-scheme: light) {
+  :root[data-indium-mode="auto"] .in-monogram[data-card-icon="dash"] svg { --ic-acc: var(--in-c-light-accent-dash, var(--in-accent-tone)); }
+  :root[data-indium-mode="auto"] .in-monogram[data-card-icon="spec"] svg { --ic-acc: var(--in-c-light-accent-spec, var(--in-accent-tone)); }
+  :root[data-indium-mode="auto"] .in-monogram[data-card-icon="design"] svg { --ic-acc: var(--in-c-light-accent-design, var(--in-accent-tone)); }
+  :root[data-indium-mode="auto"] .in-monogram[data-card-icon="auth"] svg { --ic-acc: var(--in-c-light-accent-auth, var(--in-accent-tone)); }
+  :root[data-indium-mode="auto"] .in-monogram[data-card-icon="audit"] svg { --ic-acc: var(--in-c-light-accent-audit, var(--in-accent-tone)); }
+  :root[data-indium-mode="auto"] .in-monogram[data-card-icon="sims"] svg { --ic-acc: var(--in-c-light-accent-sims, var(--in-accent-tone)); }
+  :root[data-indium-mode="auto"] .in-monogram[data-card-icon="zip"] svg { --ic-acc: var(--in-c-light-accent-zip, var(--in-accent-tone)); }
+}
 
 .card__title {
   margin: 0;

@@ -8,7 +8,9 @@ import { SPEC_ROOT } from "../src/core/env.mjs"
 import {
   auditNoRogueHex,
   auditThemeContrast,
+  getLoadedFleetIcons,
   loadFallbackTheme,
+  loadFleetIcons,
   loadTheme,
   parsePaletteCss,
   renderThemeCss,
@@ -92,4 +94,30 @@ test("tracked public repo files contain no private host paths", () => {
     if (/(?:\/home\/indy|\/Users\/cwalker)/.test(txt)) bad.push(rel)
   }
   assert.deepEqual(bad, [], `Private path found in: ${bad.join(", ")}`)
+})
+
+test("assets/icon.svg matches spec Stencil Gap + Datum Node 64x64 BookMarked icon", async () => {
+  const iconPath = path.join(SPEC_ROOT, "assets/icon.svg")
+  assert.ok(fs.existsSync(iconPath), "assets/icon.svg must exist")
+  const raw = fs.readFileSync(iconPath, "utf8").trim()
+  assert.match(raw, /^<svg\b[^>]*width="64" height="64" viewBox="0 0 24 24"[^>]*data-fleet-favicon="spec"[^>]*>[\s\S]*<\/svg>$/)
+  const icons = await loadFleetIcons(SPEC_ROOT)
+  assert.equal(icons.available, true)
+  const expected = icons.renderFleetFaviconSvg("spec", { mode: "dark" }).replace('width="32" height="32"', 'width="64" height="64"')
+  assert.equal(raw, expected)
+})
+
+test("loadFleetIcons and getLoadedFleetIcons are path-keyed and do not leak SPEC_ROOT icons to isolated roots", async () => {
+  const loaded = await loadFleetIcons(SPEC_ROOT)
+  assert.equal(loaded.available, true)
+  assert.equal(getLoadedFleetIcons(SPEC_ROOT).available, true)
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "spec-no-design-icons-"))
+  try {
+    const isolated = await loadFleetIcons(tmp)
+    assert.equal(isolated.available, false)
+    assert.equal(getLoadedFleetIcons(tmp).available, false)
+    assert.equal(getLoadedFleetIcons(tmp, { repoRoot: tmp }).available, false)
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
 })

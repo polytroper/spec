@@ -740,7 +740,7 @@ export const MODE_TOGGLE_CLIENT_JS = `(() => {
   if (!btns.length) return;
   const root = document.documentElement;
   const meta = document.querySelector('meta[name="color-scheme"]');
-  const favicon = document.querySelector('link[rel="icon"][href*="/icons/"]');
+  const favicon = document.querySelector('link[rel="icon"][type="image/svg+xml"]');
 
   function syncLabels(mode) {
     const label = mode === "light" ? "Dark mode" : "Light mode";

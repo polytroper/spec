@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process"
 import { createSpecMiddleware } from "../adapters/node.mjs"
 import { clearOidcJwksCache } from "../src/core/oidc.mjs"
 import { SPEC_ROOT, withEphemeralServer } from "../src/core/env.mjs"
+import { createProjectSpecHandler } from "../src/server/project_handler.mjs"
 import { createDevSpecServer, createSpecServer } from "../src/server/server.mjs"
 
 test("central server serves fleet, /spec/, /~spec/, redirects legacy /~/spec/ -> /~spec/, comments CRUD, CSRF, /setup, and security checks", async () => {
@@ -1237,6 +1238,250 @@ test("Indium unauthenticated /~design assets, light mode, fleet icons vs manimat
         assert.match(html, /class="in-tree-link kb__link/)
         assert.match(html, /data-card-monogram="manimator"/)
         assert.doesNotMatch(html, /data-fleet-icon="manimator"/)
+      }
+    )
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test("public /favicon.svg, dev server favicons, embedded 7 personal fleet icons, manimator 204, and non-fleet fallback", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "spec-favicon-test-"))
+  const fleetSlugs = ["dash", "spec", "design", "auth", "audit", "sims", "zip"]
+  const fleetDirs = {}
+  for (const slug of fleetSlugs) {
+    const dir = path.join(tmp, slug)
+    fs.mkdirSync(path.join(dir, "docs"), { recursive: true })
+    fs.writeFileSync(path.join(dir, "docs/README.md"), `# ${slug}\n\nHello.\n`)
+    fs.writeFileSync(path.join(dir, "spec.config.json"), JSON.stringify({ slug, name: slug, ownership: "personal" }))
+    fleetDirs[slug] = dir
+  }
+  const manimatorDir = path.join(tmp, "manimator")
+  fs.mkdirSync(path.join(manimatorDir, "docs"), { recursive: true })
+  fs.writeFileSync(path.join(manimatorDir, "docs/README.md"), "# manimator\n\nHack Club app.\n")
+  fs.writeFileSync(
+    path.join(manimatorDir, "spec.config.json"),
+    JSON.stringify({ slug: "manimator", name: "manimator", ownership: "hackclub", themePolicy: "project-custom" })
+  )
+
+  const isolatedSpecRoot = path.join(tmp, "isolated-spec")
+  fs.mkdirSync(path.join(isolatedSpecRoot, "src/theme"), { recursive: true })
+  fs.copyFileSync(
+    path.join(SPEC_ROOT, "src/theme/fallback.css"),
+    path.join(isolatedSpecRoot, "src/theme/fallback.css")
+  )
+  const nonFleetDir = path.join(tmp, "custom-tool")
+  fs.mkdirSync(path.join(nonFleetDir, "docs"), { recursive: true })
+  fs.writeFileSync(path.join(nonFleetDir, "docs/README.md"), "# Custom Tool\n\nNo vendor design.\n")
+  fs.writeFileSync(
+    path.join(nonFleetDir, "spec.config.json"),
+    JSON.stringify({ slug: "custom-tool", name: "Custom Tool", ownership: "personal" })
+  )
+
+  try {
+    // 1. Unauthenticated /favicon.svg (200, ETag/304, mode switch, HEAD, 405) & /favicon.ico (204) under OIDC auth
+    await withEphemeralServer(
+      () =>
+        createSpecServer({
+          selfRoot: SPEC_ROOT,
+          authConfig: {
+            publicUrl: "https://spec.example.test",
+            authUrl: "http://127.0.0.1:4140",
+            authPublicUrl: "https://auth.example.test",
+            oidcClientId: "auth_spec_mock",
+            trustProxy: true,
+          },
+        }),
+      async baseUrl => {
+        const darkRes = await fetch(`${baseUrl}/favicon.svg`, { redirect: "manual" })
+        assert.equal(darkRes.status, 200)
+        assert.equal(darkRes.headers.get("content-type"), "image/svg+xml; charset=utf-8")
+        assert.equal(darkRes.headers.get("cache-control"), "public, max-age=3600")
+        const darkEtag = darkRes.headers.get("etag")
+        assert.match(darkEtag || "", /^"[a-f0-9]+"$/)
+        const darkSvg = await darkRes.text()
+        assert.match(darkSvg, /data-fleet-favicon="spec"/)
+
+        const notMod = await fetch(`${baseUrl}/favicon.svg`, {
+          headers: { "If-None-Match": darkEtag },
+          redirect: "manual",
+        })
+        assert.equal(notMod.status, 304)
+
+        const lightRes = await fetch(`${baseUrl}/favicon.svg?mode=light`, { redirect: "manual" })
+        assert.equal(lightRes.status, 200)
+        const lightEtag = lightRes.headers.get("etag")
+        assert.notEqual(lightEtag, darkEtag)
+        assert.match(await lightRes.text(), /data-fleet-favicon="spec"/)
+
+        const cookieLightRes = await fetch(`${baseUrl}/favicon.svg`, {
+          headers: { Cookie: "indium_mode=light" },
+          redirect: "manual",
+        })
+        assert.equal(cookieLightRes.status, 200)
+        assert.equal(cookieLightRes.headers.get("etag"), lightEtag)
+
+        const headRes = await fetch(`${baseUrl}/favicon.svg`, { method: "HEAD", redirect: "manual" })
+        assert.equal(headRes.status, 200)
+        assert.equal(await headRes.text(), "")
+
+        const postRes = await fetch(`${baseUrl}/favicon.svg`, { method: "POST", redirect: "manual" })
+        assert.equal(postRes.status, 405)
+
+        const icoRes = await fetch(`${baseUrl}/favicon.ico`, { redirect: "manual" })
+        assert.equal(icoRes.status, 204)
+      }
+    )
+
+    // 2. Unauthenticated /favicon.svg (200) & /favicon.ico (204) under CF Access auth
+    await withEphemeralServer(
+      () =>
+        createSpecServer({
+          selfRoot: SPEC_ROOT,
+          authConfig: { teamDomain: "team.cloudflareaccess.com", audience: "aud-xyz" },
+        }),
+      async baseUrl => {
+        const res = await fetch(`${baseUrl}/favicon.svg`, { redirect: "manual" })
+        assert.equal(res.status, 200)
+        assert.match(await res.text(), /data-fleet-favicon="spec"/)
+        assert.equal((await fetch(`${baseUrl}/favicon.ico`, { redirect: "manual" })).status, 204)
+      }
+    )
+
+    // 3. createDevSpecServer favicon parity: standalone spec vs Hack Club manimator
+    await withEphemeralServer(
+      () => createDevSpecServer({ rootDir: SPEC_ROOT }),
+      async baseUrl => {
+        const rootFav = await fetch(`${baseUrl}/favicon.svg`)
+        assert.equal(rootFav.status, 200)
+        assert.match(await rootFav.text(), /data-fleet-favicon="spec"/)
+
+        const subFav = await fetch(`${baseUrl}/~spec/favicon.svg`)
+        assert.equal(subFav.status, 200)
+        const etag = subFav.headers.get("etag")
+        assert.ok(etag)
+        assert.match(await subFav.text(), /data-fleet-favicon="spec"/)
+        assert.equal(
+          (await fetch(`${baseUrl}/~spec/favicon.svg`, { headers: { "If-None-Match": etag } })).status,
+          304
+        )
+        assert.equal((await fetch(`${baseUrl}/favicon.ico`)).status, 204)
+
+        const html = await (await fetch(`${baseUrl}/~spec/`)).text()
+        assert.ok(html.includes('<link rel="icon" type="image/svg+xml" href="/~spec/favicon.svg">'))
+        assert.doesNotMatch(html, /(?:href|src)="\/~design\//, "spec dev /~spec/ must never link /~design/ assets")
+      }
+    )
+
+    await withEphemeralServer(
+      () => createDevSpecServer({ rootDir: manimatorDir }),
+      async baseUrl => {
+        assert.equal((await fetch(`${baseUrl}/favicon.svg`)).status, 204)
+        assert.equal((await fetch(`${baseUrl}/~spec/favicon.svg`)).status, 204)
+        assert.equal((await fetch(`${baseUrl}/favicon.ico`)).status, 204)
+        const html = await (await fetch(`${baseUrl}/~spec/`)).text()
+        assert.doesNotMatch(html, /<link rel="icon"/)
+        assert.ok(!html.includes("/~design/"))
+        assert.doesNotMatch(html, /data-fleet-icon=/)
+        assert.match(html, /data-card-monogram="manimator"/)
+        assert.match(html, /data-card-monogram="spec"/)
+      }
+    )
+
+    // 4. Embedded /~spec/ for all 7 personal fleet slugs
+    for (const slug of fleetSlugs) {
+      const mw = createSpecMiddleware({ rootDir: fleetDirs[slug], autoSync: false })
+      await withEphemeralServer(
+        () => http.createServer((req, res) => mw(req, res, () => { res.writeHead(404); res.end() })),
+        async baseUrl => {
+          const favRes = await fetch(`${baseUrl}/~spec/favicon.svg`)
+          assert.equal(favRes.status, 200, `${slug} /~spec/favicon.svg must return 200`)
+          assert.equal(favRes.headers.get("content-type"), "image/svg+xml; charset=utf-8")
+          const etag = favRes.headers.get("etag")
+          assert.ok(etag)
+          const svg = await favRes.text()
+          assert.match(svg, new RegExp(`data-fleet-favicon="${slug}"`))
+
+          assert.equal(
+            (await fetch(`${baseUrl}/~spec/favicon.svg`, { headers: { "If-None-Match": etag } })).status,
+            304
+          )
+
+          const lightFav = await fetch(`${baseUrl}/~spec/favicon.svg?mode=light`)
+          assert.equal(lightFav.status, 200)
+          assert.notEqual(lightFav.headers.get("etag"), etag)
+
+          if (slug === "dash") {
+            const html = await (await fetch(`${baseUrl}/~spec/`)).text()
+            assert.ok(html.includes('<link rel="icon" type="image/svg+xml" href="/~spec/favicon.svg">'))
+            assert.match(html, /data-fleet-icon="dash"/)
+            assert.match(html, /data-fleet-icon="spec"/)
+            assert.ok(!html.includes("/~design/"), "embedded dash without /~design must not reference /~design/")
+          }
+        }
+      )
+    }
+
+    // 5. Embedded /~spec/ for Hack Club manimator returns 204 and zero fleet icons on 200 and 404
+    const maniMw = createSpecMiddleware({ rootDir: manimatorDir, autoSync: false })
+    await withEphemeralServer(
+      () => http.createServer((req, res) => maniMw(req, res, () => { res.writeHead(404); res.end() })),
+      async baseUrl => {
+        assert.equal((await fetch(`${baseUrl}/~spec/favicon.svg`)).status, 204)
+        const okRes = await fetch(`${baseUrl}/~spec/README`)
+        assert.equal(okRes.status, 200)
+        const okHtml = await okRes.text()
+        assert.doesNotMatch(okHtml, /<link rel="icon"/)
+        assert.ok(!okHtml.includes("/~design/"))
+        assert.doesNotMatch(okHtml, /data-fleet-icon=/)
+        assert.match(okHtml, /data-card-monogram="manimator"/)
+        assert.match(okHtml, /data-card-monogram="spec"/)
+
+        const missingRes = await fetch(`${baseUrl}/~spec/missing`)
+        assert.equal(missingRes.status, 404)
+        const missingHtml = await missingRes.text()
+        assert.doesNotMatch(missingHtml, /<link rel="icon"/)
+        assert.ok(!missingHtml.includes("/~design/"))
+        assert.doesNotMatch(missingHtml, /data-fleet-icon=/)
+        assert.match(missingHtml, /data-card-monogram="manimator"/)
+      }
+    )
+
+    // 6. Non-fleet host without vendor/design returns 204 and neutral monograms
+    const isolatedHandler = createProjectSpecHandler({
+      project: {
+        slug: "custom-tool",
+        name: "Custom Tool",
+        repoRoot: nonFleetDir,
+        docsDir: "docs",
+        docsRoot: path.join(nonFleetDir, "docs"),
+        commentsFile: "tmp/kb_comments.jsonl",
+        commentsPath: path.join(nonFleetDir, "tmp/kb_comments.jsonl"),
+        ownership: "personal",
+        themePolicy: "polytroper-design",
+      },
+      basePath: "/~spec",
+      centralMode: false,
+      specRoot: isolatedSpecRoot,
+      designAssetsBase: null,
+    })
+    await withEphemeralServer(
+      () =>
+        http.createServer(async (req, res) => {
+          const handled = await isolatedHandler(req, res)
+          if (!handled) {
+            res.writeHead(404)
+            res.end()
+          }
+        }),
+      async baseUrl => {
+        assert.equal((await fetch(`${baseUrl}/~spec/favicon.svg`)).status, 204)
+        const html = await (await fetch(`${baseUrl}/~spec/`)).text()
+        assert.doesNotMatch(html, /<link rel="icon"/)
+        assert.ok(!html.includes("/~design/"))
+        assert.doesNotMatch(html, /data-fleet-icon=/)
+        assert.match(html, /data-card-monogram="custom-tool"/)
+        assert.match(html, /data-card-monogram="spec"/)
       }
     )
   } finally {

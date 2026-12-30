@@ -45,14 +45,20 @@ const EMPTY_FLEET_ICONS = Object.freeze({
   renderFleetFaviconSvg: () => "",
 })
 
-let cachedFleetIcons = null
-let cachedFleetIconsPath = null
+const fleetIconsByPath = new Map()
 
-function resolveFleetIconsModulePath(specRoot = SPEC_ROOT) {
-  const candidates = [
-    path.join(specRoot, "vendor/design/exports/fleet-icons.mjs"),
-    path.resolve(specRoot, "../design/exports/fleet-icons.mjs"),
-  ]
+function resolveFleetIconsModulePath(specRoot = SPEC_ROOT, { repoRoot = null } = {}) {
+  const candidates = []
+  if (repoRoot) {
+    candidates.push(path.join(repoRoot, "vendor/design/exports/fleet-icons.mjs"))
+    candidates.push(path.join(repoRoot, "exports/fleet-icons.mjs"))
+  }
+  if (specRoot) {
+    candidates.push(path.join(specRoot, "vendor/design/exports/fleet-icons.mjs"))
+    if (path.resolve(specRoot) === path.resolve(SPEC_ROOT)) {
+      candidates.push(path.resolve(specRoot, "../design/exports/fleet-icons.mjs"))
+    }
+  }
   for (const abs of candidates) {
     if (fs.existsSync(abs)) return abs
   }
@@ -63,24 +69,24 @@ function resolveFleetIconsModulePath(specRoot = SPEC_ROOT) {
  * Loads shared fleet icon helpers from vendor/design when present, or returns a
  * zero-SVG fallback when running without private vendor/design (e.g. Hack Club hosts).
  */
-export async function loadFleetIcons(specRoot = SPEC_ROOT) {
-  const modPath = resolveFleetIconsModulePath(specRoot)
+export async function loadFleetIcons(specRoot = SPEC_ROOT, { repoRoot = null } = {}) {
+  const modPath = resolveFleetIconsModulePath(specRoot, { repoRoot })
   if (!modPath) return EMPTY_FLEET_ICONS
-  if (cachedFleetIcons && cachedFleetIconsPath === modPath) {
-    return cachedFleetIcons
+  if (fleetIconsByPath.has(modPath)) {
+    return fleetIconsByPath.get(modPath)
   }
   try {
     const mod = await import(pathToFileURL(modPath).href)
     if (typeof mod.renderFleetIconSvg === "function" && typeof mod.getFleetIcon === "function") {
-      cachedFleetIcons = Object.freeze({
+      const entry = Object.freeze({
         available: true,
         FLEET_ICON_SLUGS: Object.freeze(Array.isArray(mod.FLEET_ICON_SLUGS) ? [...mod.FLEET_ICON_SLUGS] : []),
         getFleetIcon: mod.getFleetIcon,
         renderFleetIconSvg: mod.renderFleetIconSvg,
         renderFleetFaviconSvg: typeof mod.renderFleetFaviconSvg === "function" ? mod.renderFleetFaviconSvg : () => "",
       })
-      cachedFleetIconsPath = modPath
-      return cachedFleetIcons
+      fleetIconsByPath.set(modPath, entry)
+      return entry
     }
   } catch {
     // Fall back gracefully when vendor/design exports cannot be loaded.
@@ -88,8 +94,34 @@ export async function loadFleetIcons(specRoot = SPEC_ROOT) {
   return EMPTY_FLEET_ICONS
 }
 
-export function getLoadedFleetIcons() {
-  return cachedFleetIcons || EMPTY_FLEET_ICONS
+export function getLoadedFleetIcons(specRoot = SPEC_ROOT, { repoRoot = null } = {}) {
+  const modPath = resolveFleetIconsModulePath(specRoot, { repoRoot })
+  if (!modPath) return EMPTY_FLEET_ICONS
+  return fleetIconsByPath.get(modPath) || EMPTY_FLEET_ICONS
+}
+
+export function isExcludedFromFleetIcons(project) {
+  if (!project) return false
+  const slug = String(project.slug || "").trim().toLowerCase()
+  return (
+    slug === "manimator" ||
+    project.ownership === "hackclub" ||
+    project.themePolicy === "project-custom"
+  )
+}
+
+export function resolveProjectFaviconSlug(
+  project,
+  { centralMode = false, fleetIcons = EMPTY_FLEET_ICONS } = {}
+) {
+  if (!fleetIcons?.available) return null
+  if (centralMode) {
+    return fleetIcons.getFleetIcon("spec") ? "spec" : null
+  }
+  if (!project || isExcludedFromFleetIcons(project)) return null
+  const slug = String(project.slug || "").trim().toLowerCase()
+  if (!slug || !fleetIcons.getFleetIcon(slug)) return null
+  return slug
 }
 
 function readDesignConfig(specRoot) {

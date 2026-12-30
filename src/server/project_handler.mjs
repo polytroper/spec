@@ -1,3 +1,4 @@
+import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import { loadBaseSpec } from "../core/base_spec.mjs"
@@ -13,7 +14,12 @@ import {
   safeDocPath,
   setCommentStatus,
 } from "../core/kb.mjs"
-import { loadFleetIcons, loadTheme } from "../theme/palette.mjs"
+import {
+  isExcludedFromFleetIcons,
+  loadFleetIcons,
+  loadTheme,
+  resolveProjectFaviconSlug,
+} from "../theme/palette.mjs"
 import { renderKbHtml, renderNotFoundHtml } from "./render.mjs"
 
 export const SECURITY_HEADERS = {
@@ -47,6 +53,40 @@ export function sendText(res, status, body, contentType = "text/plain; charset=u
 
 export function sendJson(res, status, obj, opts = {}) {
   sendText(res, status, JSON.stringify(obj, null, 2) + "\n", "application/json; charset=utf-8", opts)
+}
+
+export function sendSvgFavicon(req, res, svg, { headOnly = false, maxAge = 3600 } = {}) {
+  setSecurityHeaders(res)
+  if (!svg) {
+    res.writeHead(204, { "Cache-Control": `public, max-age=${maxAge}` })
+    res.end()
+    return
+  }
+  const buf = Buffer.from(svg, "utf8")
+  const etag = `"${crypto.createHash("sha256").update(buf).digest("hex").slice(0, 16)}"`
+  const inm = String(req?.headers?.["if-none-match"] || "").trim()
+  const matched =
+    inm === "*" ||
+    (inm &&
+      inm
+        .split(",")
+        .map(t => t.trim().replace(/^W\//i, ""))
+        .includes(etag))
+  if (matched) {
+    res.writeHead(304, {
+      "Cache-Control": `public, max-age=${maxAge}`,
+      ETag: etag,
+    })
+    res.end()
+    return
+  }
+  res.writeHead(200, {
+    "Content-Type": "image/svg+xml; charset=utf-8",
+    "Content-Length": buf.length,
+    "Cache-Control": `public, max-age=${maxAge}`,
+    ETag: etag,
+  })
+  res.end(headOnly ? undefined : buf)
 }
 
 export function isSameOriginRequest(req) {
@@ -160,7 +200,9 @@ export function createProjectSpecHandler({
   const bp = String(basePath || "/~spec").replace(/\/+$/, "")
   const resolvedDesignBase = resolveEmbeddedDesignBase(project, { centralMode, specRoot, designAssetsBase })
   const resolvedTheme = theme || loadTheme(specRoot, { forceFallback: !resolvedDesignBase })
-  const iconsReady = resolvedDesignBase ? loadFleetIcons(specRoot) : Promise.resolve(null)
+  const allowFleetIcons = centralMode || !isExcludedFromFleetIcons(project)
+  const repoRoot = project?.repoRoot || null
+  const iconsReady = allowFleetIcons ? loadFleetIcons(specRoot, { repoRoot }) : Promise.resolve(null)
 
   return async function handleProjectRequest(req, res, { subPath = null, auth = null, devPreviews = [], mode = null } = {}) {
     const method = req.method || "GET"
@@ -250,6 +292,21 @@ export function createProjectSpecHandler({
       return true
     }
 
+    if (decodedRel === "/favicon.svg") {
+      const fleetIcons = (await iconsReady) || null
+      const activeMode = mode || resolveIndiumMode(req, urlObj)
+      const favSlug = resolveProjectFaviconSlug(project, { centralMode, fleetIcons })
+      const svg = favSlug ? fleetIcons.renderFleetFaviconSvg(favSlug, { mode: activeMode }) : ""
+      sendSvgFavicon(req, res, svg, { headOnly, maxAge: 3600 })
+      return true
+    }
+    if (decodedRel === "/favicon.ico") {
+      setSecurityHeaders(res, { authActive })
+      res.writeHead(204, { "Cache-Control": "public, max-age=86400" })
+      res.end()
+      return true
+    }
+
     // AI-first metadata endpoints
     if (decodedRel === "/base.md" || decodedRel === "/base/raw") {
       const baseSpec = loadBaseSpec({ baseSpecFile, specRoot })
@@ -304,8 +361,12 @@ export function createProjectSpecHandler({
       return true
     }
 
-    await iconsReady
+    const fleetIcons = (await iconsReady) || null
     const activeMode = mode || resolveIndiumMode(req, urlObj)
+    const favSlug = resolveProjectFaviconSlug(project, { centralMode, fleetIcons })
+    const faviconHref = centralMode
+      ? undefined
+      : (favSlug ? `${bp}/favicon.svg${activeMode === "light" ? "?mode=light" : ""}` : null)
     const tree = buildDocTree(project)
     if (decodedRel === "/") {
       const landing = safeDocPath(project.docsRoot, "README.md") || tree.allDocs[0] || null
@@ -326,6 +387,7 @@ export function createProjectSpecHandler({
           toolkitLinks,
           mode: activeMode,
           designAssetsBase: resolvedDesignBase,
+          faviconHref,
           specRoot,
         }),
         "text/html; charset=utf-8",
@@ -347,6 +409,9 @@ export function createProjectSpecHandler({
           theme: resolvedTheme,
           mode: activeMode,
           designAssetsBase: resolvedDesignBase,
+          faviconHref,
+          project,
+          allowFleetIcons,
           specRoot,
         }),
         "text/html; charset=utf-8",
@@ -371,6 +436,7 @@ export function createProjectSpecHandler({
         toolkitLinks,
         mode: activeMode,
         designAssetsBase: resolvedDesignBase,
+        faviconHref,
         specRoot,
       }),
       "text/html; charset=utf-8",

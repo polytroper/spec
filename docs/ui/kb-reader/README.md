@@ -1,4 +1,4 @@
-<!-- sources: src/server/render.mjs, src/server/styles.mjs, src/server/client.mjs, src/server/project_handler.mjs, src/core/kb.mjs, src/theme/fallback.css -->
+<!-- sources: src/server/render.mjs, src/server/styles.mjs, src/server/client.mjs, src/server/project_handler.mjs, src/core/kb.mjs, src/theme/palette.mjs, src/theme/fallback.css -->
 
 # KB Reader
 
@@ -12,7 +12,7 @@ Provide a calm, book-like 3-column reading environment for markdown documentatio
 ## Expected User Interactions
 
 - Filter the sticky left document tree live with `#kb-nav-filter`; matching entries automatically expand parent `<details>` folders and groups while hiding non-matching ones, and clearing the filter restores the default open/closed state. Secondary sidebar groups (`Interface guides`, extra doc sections, and `Decisions`) start collapsed by default unless viewing a document inside them.
-- In embedded `/~spec/` mode, click the topbar or sidebar `◆ <project>` brand link to return to the host app (`appHref`, defaulting to `/`), while the `· spec` breadcrumb, `KB` breadcrumb, and `README` link stay pointed at `/~spec/`. Central mode keeps `spec / <slug>` linked to `/` and the sidebar brand linked to `/<slug>/`.
+- In embedded `/~spec/` mode, click the topbar or sidebar host brand link (showing the host app's fleet icon on personal fleet repos or a neutral monogram on `manimator`/Hack Club/non-fleet hosts) to return to the host app (`appHref`, defaulting to `/`), while the `· spec` breadcrumb (with `spec`'s `BookMarked` mark when fleet icons are available, neutral monogram otherwise), `KB` breadcrumb, and `README` link stay pointed at `/~spec/`. Central mode keeps `spec / <slug>` linked to `/` and the sidebar brand linked to `/<slug>/`.
 - Navigate across overview docs, nested `docs/ui/` specs, extra doc directories, and `decisions/` ADRs; relative `.md` links rewrite inside the viewer.
 - Follow breadcrumbs on nested pages and expand the collapsed **Artifacts** disclosure below the article to jump to `raw markdown`, `index.json`, `llms.txt`, `comments.json`, and `base.md` (central mode keeps **Base spec** `/base` in the topbar, while embedded mode omits raw `base.md` and empty `<nav>` markup from the topbar). Interactive KB controls enforce `>= 40px` desktop and `>= 44px` mobile/touch minimum heights.
 - Read normalized Sentence-case navigation labels (preserving technical acronyms like `UI/UX`, `KB`, `OIDC`, `CF`, and `JSONL`) across Docs, Interface guides, extra sections, Decisions, and breadcrumbs.
@@ -37,6 +37,7 @@ Provide a calm, book-like 3-column reading environment for markdown documentatio
 - **2026-12-27:** Move `base.md` out of the embedded `/spec/` topbar into the collapsed **Artifacts** disclosure (`<details class="dev-drawer kb-dev-drawer">` with summary `Artifacts`) alongside `raw markdown`, `index.json`, `llms.txt`, and `comments.json`, omit empty `<nav class="topbar__right">` in embedded mode, remove stale `.kb-ai-bar` styles, align sticky offsets to `61px`, and raise desktop KB interactive control minimums from `36–38px` to `40px` (`44px` under `<= 640px` and `pointer: coarse`).
 - **2026-12-27:** Move embedded KB routes to canonical single-slash `/~spec/` (with `301` redirect from `/~/spec*`, encoded tilde fix `/^\/%7e/i`, and embedded `spec.indy.rip/~spec/` alongside central `/spec/`) ([ADR-0012](../../decisions/0012-tilde-prefixed-in-project-tool-routes.md)).
 - **2026-12-29:** Adopt Indium `.in-tree` / `.in-tree-link` / `.in-prose-doc` / `.in-diagram-slab` / quiet horizontal-only `.in-table` styling and self-contained `src/theme/fallback.css` rendering whenever `/~design` is absent on embedded hosts (including Hack Club repos like `manimator` and `spec dev`) so `/~spec/` emits zero `/~design/*` 404s ([ADR-0014](../../decisions/0014-adopt-indium-fleet-design-system.md)).
+- **2026-12-30:** Serve `<basePath>/favicon.svg` from embedded `/~spec/` handlers (`200`, `image/svg+xml; charset=utf-8`, `ETag`/`304`, `Cache-Control: public, max-age=3600` with the host fleet favicon for the 7 personal fleet slugs `dash`, `spec`, `design`, `auth`, `audit`, `sims`, `zip` and standalone `spec`, or `204` for Hack Club `manimator` and non-fleet hosts without `vendor/design`), emit `<link rel="icon" type="image/svg+xml" href="<basePath>/favicon.svg">` only when a favicon is available, and display the host app's fleet icon plus `spec`'s `BookMarked` mark in the embedded `/~spec/` topbar/breadcrumb with neutral monogram fallback and zero `data-fleet-icon` / zero `/~design/*` links on `manimator`.
 
 ## Screenshots
 

@@ -20,6 +20,7 @@ export const RESERVED_SLUGS = new Set([
   "assets",
   "static",
   "favicon.ico",
+  "favicon.svg",
   "~",
 ])
 

@@ -5,7 +5,12 @@ import { SPEC_ROOT } from "../core/env.mjs"
 import { docHref, formatDocLabel, formatNavLabel } from "../core/kb.mjs"
 import { escapeAttr, escapeHtml } from "../core/markdown.mjs"
 import { resolveProjectToolLinks } from "../core/tools.mjs"
-import { getLoadedFleetIcons, loadFallbackTheme } from "../theme/palette.mjs"
+import {
+  getLoadedFleetIcons,
+  isExcludedFromFleetIcons,
+  loadFallbackTheme,
+  resolveProjectFaviconSlug,
+} from "../theme/palette.mjs"
 import {
   BASE_SPEC_CLIENT_JS,
   FLEET_FILTER_JS,
@@ -22,18 +27,32 @@ function normalizeMode(mode) {
   return "dark"
 }
 
-function isPersonalFleetSlug(slug, ownership = "personal") {
+function isPersonalFleetSlug(
+  slug,
+  ownership = "personal",
+  { allowFleetIcons = true, specRoot = SPEC_ROOT, repoRoot = null } = {}
+) {
+  if (!allowFleetIcons) return false
   const clean = String(slug || "").trim().toLowerCase()
   if (!clean || clean === "manimator" || ownership === "hackclub") return false
-  const icons = getLoadedFleetIcons()
+  const icons = getLoadedFleetIcons(specRoot, { repoRoot })
   return Boolean(icons.available && icons.getFleetIcon(clean))
 }
 
-function renderMonogramHtml({ slug = null, ownership = "personal", fallbackLabel = "S", className = "" } = {}) {
+function renderMonogramHtml({
+  slug = null,
+  ownership = "personal",
+  fallbackLabel = "S",
+  className = "",
+  size = 18,
+  allowFleetIcons = true,
+  specRoot = SPEC_ROOT,
+  repoRoot = null,
+} = {}) {
   const cls = ["in-monogram", className].filter(Boolean).join(" ")
-  if (isPersonalFleetSlug(slug, ownership)) {
+  if (isPersonalFleetSlug(slug, ownership, { allowFleetIcons, specRoot, repoRoot })) {
     const clean = String(slug).trim().toLowerCase()
-    const svg = getLoadedFleetIcons().renderFleetIconSvg(clean, { size: 18 })
+    const svg = getLoadedFleetIcons(specRoot, { repoRoot }).renderFleetIconSvg(clean, { size })
     if (svg) {
       return `<span class="${escapeAttr(cls)}" data-card-icon="${escapeAttr(clean)}" aria-hidden="true">${svg}</span>`
     }
@@ -50,24 +69,37 @@ function renderShell({
   script = "",
   mode = "dark",
   designAssetsBase = "/~design",
+  faviconHref = undefined,
   specRoot = SPEC_ROOT,
 }) {
   const safeMode = normalizeMode(mode)
   const colorSchemeMeta = safeMode === "light" ? "light" : safeMode === "auto" ? "dark light" : "dark"
   const cleanBase = designAssetsBase ? String(designAssetsBase).replace(/\/+$/, "") : null
-  const headLinks = cleanBase
-    ? [
-        `<link rel="icon" type="image/svg+xml" href="${escapeAttr(`${cleanBase}/icons/spec-favicon.svg${safeMode === "light" ? "?mode=light" : ""}`)}">`,
-        `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/inter/f0.woff2`)}" crossorigin>`,
-        `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/inter/f1.woff2`)}" crossorigin>`,
-        `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/inter/f2.woff2`)}" crossorigin>`,
-        `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/inter/f3.woff2`)}" crossorigin>`,
-        `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/schibsted-grotesk/f2.woff2`)}" crossorigin>`,
-        `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/jetbrains-mono/f0.woff2`)}" crossorigin>`,
-        `<link rel="stylesheet" href="${escapeAttr(`${cleanBase}/tokens.css`)}">`,
-        `<link rel="stylesheet" href="${escapeAttr(`${cleanBase}/indium.css`)}">`,
-      ].join("\n  ")
-    : ""
+  const resolvedFaviconHref =
+    faviconHref !== undefined
+      ? (faviconHref || null)
+      : cleanBase
+        ? `${cleanBase}/icons/spec-favicon.svg${safeMode === "light" ? "?mode=light" : ""}`
+        : getLoadedFleetIcons(specRoot).available
+          ? `/favicon.svg${safeMode === "light" ? "?mode=light" : ""}`
+          : null
+  const linkParts = []
+  if (resolvedFaviconHref) {
+    linkParts.push(`<link rel="icon" type="image/svg+xml" href="${escapeAttr(resolvedFaviconHref)}">`)
+  }
+  if (cleanBase) {
+    linkParts.push(
+      `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/inter/f0.woff2`)}" crossorigin>`,
+      `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/inter/f1.woff2`)}" crossorigin>`,
+      `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/inter/f2.woff2`)}" crossorigin>`,
+      `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/inter/f3.woff2`)}" crossorigin>`,
+      `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/schibsted-grotesk/f2.woff2`)}" crossorigin>`,
+      `<link rel="preload" as="font" type="font/woff2" href="${escapeAttr(`${cleanBase}/fonts/jetbrains-mono/f0.woff2`)}" crossorigin>`,
+      `<link rel="stylesheet" href="${escapeAttr(`${cleanBase}/tokens.css`)}">`,
+      `<link rel="stylesheet" href="${escapeAttr(`${cleanBase}/indium.css`)}">`
+    )
+  }
+  const headLinks = linkParts.join("\n  ")
   const fallbackCss = cleanBase ? "" : `${loadFallbackTheme(specRoot).cssRaw.trim()}\n`
   const scripts = [
     body.includes("data-nav-toggle") ? TOPBAR_CLIENT_JS : "",
@@ -136,6 +168,9 @@ function renderTopbar({
   rightLinks = [],
   toolkitLinks = [],
   showSignOut = false,
+  allowFleetIcons = true,
+  specRoot = SPEC_ROOT,
+  repoRoot = null,
 }) {
   const linksHtml = rightLinks
     .map(l => {
@@ -161,16 +196,32 @@ function renderTopbar({
   const navHtml = navContent
     ? `\n    <nav id="topbar-nav" class="in-nav topbar__right" aria-label="${navAria}">${navContent}</nav>`
     : ""
+  const effectiveAllowIcons = centralMode ? true : allowFleetIcons
   const monogramHtml = renderMonogramHtml({
     slug: centralMode ? "spec" : brandSlug,
     ownership: centralMode ? "personal" : brandOwnership,
     fallbackLabel: brandLabel,
+    allowFleetIcons: effectiveAllowIcons,
+    specRoot,
+    repoRoot,
   })
+  const trailInnerHtml = brandTrail?.slug
+    ? `${renderMonogramHtml({
+        slug: brandTrail.slug,
+        ownership: brandTrail.ownership || "personal",
+        fallbackLabel: brandTrail.label,
+        className: "in-monogram--sm",
+        size: 15,
+        allowFleetIcons: effectiveAllowIcons,
+        specRoot,
+        repoRoot,
+      })}<span class="brand__label">${escapeHtml(brandTrail.label)}</span>`
+    : escapeHtml(brandTrail?.label || "")
   const brandHtml = brandTrail?.label
     ? `<div class="brand-group"><a class="brand in-brand" href="${escapeAttr(brandHref)}">${monogramHtml}<span class="brand__label">${escapeHtml(brandLabel)}</span></a><span class="brand__sep" aria-hidden="true">${escapeHtml(brandTrail.sep || "·")}</span>${
         brandTrail.href
-          ? `<a class="brand brand--sub" href="${escapeAttr(brandTrail.href)}">${escapeHtml(brandTrail.label)}</a>`
-          : `<span class="brand brand--sub">${escapeHtml(brandTrail.label)}</span>`
+          ? `<a class="brand brand--sub" href="${escapeAttr(brandTrail.href)}">${trailInnerHtml}</a>`
+          : `<span class="brand brand--sub">${trailInnerHtml}</span>`
       }</div>`
     : `<a class="brand in-brand" href="${escapeAttr(brandHref)}">${monogramHtml}<span class="brand__label">${escapeHtml(brandLabel)}</span></a>`
   const collapsible = rightLinks.length + (toolkitMenuHtml ? 1 : 0) + (showSignOut ? 1 : 0) > 1
@@ -287,6 +338,7 @@ export function renderFleetHtml({
             ownership: p.ownership,
             fallbackLabel: p.name || p.slug,
             className: "card__monogram",
+            specRoot,
           })
           return `<article class="in-panel card" data-project-card>
             <div class="card__head">
@@ -335,7 +387,7 @@ export function renderFleetHtml({
       </div>`
     : ""
 
-  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc") })}
+  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc"), specRoot })}
 <main id="main" tabindex="-1" class="in-body page-shell">
   <section class="in-panel in-panel--focal hero">
     <div>
@@ -409,6 +461,7 @@ export function renderKbHtml({
   toolkitLinks = [],
   mode = "dark",
   designAssetsBase = null,
+  faviconHref = undefined,
   specRoot = SPEC_ROOT,
 }) {
   const bp = basePath.replace(/\/+$/, "")
@@ -565,13 +618,34 @@ export function renderKbHtml({
   const isSelfSpec = centralMode
     ? String(project.slug || "").toLowerCase() === "spec"
     : String(project.name || project.slug || "").toLowerCase() === "spec"
+  const allowFleetIcons = centralMode || !isExcludedFromFleetIcons(project)
+  const repoRoot = project?.repoRoot || null
+  const safeMode = normalizeMode(mode)
+  const resolvedFaviconHref =
+    faviconHref !== undefined
+      ? faviconHref
+      : centralMode
+        ? undefined
+        : (() => {
+            const favSlug = allowFleetIcons
+              ? resolveProjectFaviconSlug(project, {
+                  centralMode: false,
+                  fleetIcons: getLoadedFleetIcons(specRoot, { repoRoot }),
+                })
+              : null
+            return favSlug ? `${bp}/favicon.svg${safeMode === "light" ? "?mode=light" : ""}` : null
+          })()
   const brandHref = centralMode ? "/" : (hasDistinctAppHref ? resolvedAppHref : homeHref)
   const brandLabel = centralMode ? "spec" : (isSelfSpec ? "spec" : project.name)
   const brandTrail = centralMode
     ? (isSelfSpec ? null : { href: homeHref, label: project.name, sep: "/" })
     : hasDistinctAppHref
-      ? { href: homeHref, label: isSelfSpec ? "KB" : "spec", sep: "·" }
-      : (isSelfSpec ? null : { label: "spec", sep: "·" })
+      ? (isSelfSpec
+          ? { href: homeHref, label: "KB", sep: "·" }
+          : { href: homeHref, label: "spec", sep: "·", slug: "spec", ownership: "personal" })
+      : (isSelfSpec
+          ? null
+          : { label: "spec", sep: "·", slug: "spec", ownership: "personal" })
 
   const body = `${renderTopbar({
     brandHref,
@@ -583,6 +657,9 @@ export function renderKbHtml({
     rightLinks,
     toolkitLinks,
     showSignOut: Boolean(centralMode && auth?.mode === "oidc"),
+    allowFleetIcons,
+    specRoot,
+    repoRoot,
   })}
 <div class="in-body kb-shell" data-kb-root data-doc-path="${escapeAttr(currentPath || "README.md")}" data-base-path="${escapeAttr(bp)}">
   <aside class="in-panel kb__nav" data-kb-nav>
@@ -643,6 +720,7 @@ export function renderKbHtml({
     script: KB_CLIENT_JS,
     mode,
     designAssetsBase,
+    faviconHref: resolvedFaviconHref,
     specRoot,
   })
 }
@@ -684,7 +762,7 @@ export function renderSetupHtml({
         .join("")
     : `<option value="">No scan directories configured (set SPEC_SCAN_DIRS)</option>`
 
-  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", brandTrail: { label: "Setup", sep: "/" }, centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc") })}
+  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", brandTrail: { label: "Setup", sep: "/" }, centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc"), specRoot })}
 <main id="main" tabindex="-1" class="in-body page-shell" data-setup-app>
   <div class="in-section-head">
     <h1 class="in-heading hero__title">Setup</h1>
@@ -803,7 +881,7 @@ export function renderBaseSpecHtml({
   ]
   const statusLabel = baseSpec.customized ? "Customized" : "Default"
   const statusCls = baseSpec.customized ? "in-chip in-chip--ok pill pill--ok" : "in-chip in-chip--info pill pill--info"
-  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", brandTrail: { label: "Base spec", sep: "/" }, centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc") })}
+  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", brandTrail: { label: "Base spec", sep: "/" }, centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc"), specRoot })}
 <main id="main" tabindex="-1" class="in-body page-shell" data-base-app>
   <section class="in-panel in-panel--focal hero base-head">
     <div>
@@ -905,6 +983,7 @@ export function renderAuthStatusHtml({
     rightLinks: [{ href: "/", label: "Console" }],
     toolkitLinks,
     showSignOut: false,
+    specRoot,
   })}
 <main id="main" tabindex="-1" class="in-body page-shell">
   <section class="in-panel auth-card">
@@ -927,9 +1006,35 @@ export function renderNotFoundHtml({
   theme,
   mode = "dark",
   designAssetsBase = null,
+  faviconHref = undefined,
+  project = null,
+  allowFleetIcons = undefined,
   specRoot = SPEC_ROOT,
 }) {
-  const body = `${renderTopbar({ brandHref: backHref, brandLabel: "spec", centralMode: backHref === "/", rightLinks: [{ href: backHref, label: "Back" }], toolkitLinks: backHref === "/" ? toolkitLinks : [] })}
+  const isCentral = backHref === "/"
+  const effectiveAllowIcons =
+    allowFleetIcons !== undefined
+      ? Boolean(allowFleetIcons)
+      : (isCentral || !isExcludedFromFleetIcons(project))
+  const repoRoot = project?.repoRoot || null
+  const resolvedFaviconHref =
+    faviconHref !== undefined
+      ? faviconHref
+      : isCentral
+        ? undefined
+        : null
+  const body = `${renderTopbar({
+    brandHref: backHref,
+    brandLabel: "spec",
+    brandSlug: isCentral ? "spec" : (project?.slug || "spec"),
+    brandOwnership: isCentral ? "personal" : (project?.ownership || "personal"),
+    centralMode: isCentral,
+    rightLinks: [{ href: backHref, label: "Back" }],
+    toolkitLinks: isCentral ? toolkitLinks : [],
+    allowFleetIcons: effectiveAllowIcons,
+    specRoot,
+    repoRoot,
+  })}
 <main id="main" tabindex="-1" class="in-body page-shell">
   <section class="in-panel auth-card auth-card--center">
     <h1 class="in-heading hero__title">Not found</h1>
@@ -937,5 +1042,5 @@ export function renderNotFoundHtml({
     <a class="in-btn in-btn--submit" href="${escapeAttr(backHref)}">Return home</a>
   </section>
 </main>`
-  return renderShell({ title: "Not found · spec", body, theme, mode, designAssetsBase, specRoot })
+  return renderShell({ title: "Not found · spec", body, theme, mode, designAssetsBase, faviconHref: resolvedFaviconHref, specRoot })
 }
