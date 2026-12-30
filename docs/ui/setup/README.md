@@ -14,7 +14,7 @@ Provide a focused, two-pane control surface for discovering local repositories, 
 - Switch between [Onboard existing repo](onboard-existing-tab.md) (`#tab-onboard`) and [Create new project](create-new-tab.md) (`#tab-new`) via the `role="tablist"` segmented control.
 - Configure slug, display name, description, ownership (`personal` or `hackclub`), personal tools (`spec`, `audit`, `design`, `auth`, optional `dash`), depth-1 `spec.tools.lock.json` materialization, and git hook installation in the right-hand form.
 - Changing ownership automatically toggles default tool checkboxes (`personal`: `spec, audit, design, auth`; `hackclub`: `spec` only; `dash` stays optional).
-- Submit to run `POST /setup/onboard` (same-origin CSRF checked; path contained inside `SPEC_SCAN_DIRS`); results show created/updated/preserved counts, warnings, an **Open KB** link, and a copyable AI Synthesis Prompt.
+- Submit to run `POST /setup/onboard` (same-origin CSRF checked; path contained inside `SPEC_SCAN_DIRS`); results show created/updated/preserved counts, warnings, an **Open knowledgebase** link, and a copyable AI Synthesis Prompt.
 - Scope boundary: never deletes or overwrites existing `docs/` files or un-managed sections of `AGENTS.md`.
 
 ## Decision Log

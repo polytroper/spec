@@ -538,7 +538,7 @@ export const SETUP_CLIENT_JS = `(() => {
       resultEl.innerHTML =
         '<div class="in-panel result-box ' + ((data.warnings || []).length ? "result-box--warn" : "") + '">' +
         '<div class="in-section-head"><strong>Onboarded ' + esc(data.project.name) + "</strong>" +
-        '<a class="in-btn in-btn--sm" href="/' + encodeURIComponent(data.project.slug) + '/">Open KB</a></div>' +
+        '<a class="in-btn in-btn--sm" href="/' + encodeURIComponent(data.project.slug) + '/">Open knowledgebase</a></div>' +
         '<p class="in-muted field__hint">Created: ' + esc((data.created || []).length) + " · Updated: " + esc((data.updated || []).length) + " · Preserved: " + esc((data.preserved || []).length) + "</p>" +
         warnHtml +
         "<h3>AI Synthesis Prompt</h3>" +

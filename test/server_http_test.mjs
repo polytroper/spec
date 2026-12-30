@@ -54,7 +54,9 @@ test("central server serves fleet, /spec/, /~spec/, redirects legacy /~/spec/ ->
 
         const home = await fetch(`${baseUrl}/`)
         assert.equal(home.status, 200)
-        assert.match(await home.text(), /spec knowledgebase console/)
+        const homeHtml = await home.text()
+        assert.match(homeHtml, /<h1 class="in-heading hero__title">Knowledgebase console<\/h1>/)
+        assert.doesNotMatch(homeHtml, /spec knowledgebase console/i)
 
         const redir1 = await fetch(`${baseUrl}/spec`, { redirect: "manual" })
         assert.equal(redir1.status, 302)
@@ -909,6 +911,15 @@ test("fleet console wires audit, design, and auth chips as labeled clickable bri
         assert.match(html, /<span class="in-chip pill">spec<\/span>/)
         assert.match(html, /<span class="in-chip in-chip--info pill--info pill">personal<\/span>/)
         assert.match(html, /<span class="in-chip pill">palette<\/span>/)
+        const cardMatches = [...html.matchAll(/<article class="in-panel card" data-project-card aria-labelledby="([^"]+)">([\s\S]*?)<\/article>/g)]
+        assert.ok(cardMatches.length >= 2, `Expected multiple project cards, got ${cardMatches.length}`)
+        const seenTitleIds = new Set()
+        for (const [, labelledBy, body] of cardMatches) {
+          assert.ok(!seenTitleIds.has(labelledBy), `Duplicate card title id: ${labelledBy}`)
+          seenTitleIds.add(labelledBy)
+          assert.match(body, new RegExp(`<h3 id="${labelledBy}" class="in-heading card__title">`))
+          assert.match(body, new RegExp(`<a class="in-btn card__cta" href="[^"]+" aria-describedby="${labelledBy}">Open knowledgebase<\\/a>`))
+        }
       }
     )
 
@@ -1073,13 +1084,20 @@ test("navigation is deduplicated, plumbing moves into collapsible dev drawers, p
       assert.doesNotMatch(fleetHtml, /class="toolkit-menu"/)
 
       const heroHtml = /<section class="in-panel in-panel--focal hero">([\s\S]*?)<\/section>/.exec(fleetHtml)?.[1] || ""
+      assert.match(heroHtml, /<h1 class="in-heading hero__title">Knowledgebase console<\/h1>/)
+      assert.doesNotMatch(heroHtml, /spec knowledgebase console/i)
       assert.doesNotMatch(heroHtml, /href="\/base"/)
       assert.doesNotMatch(heroHtml, /href="\/setup"/)
       assert.doesNotMatch(heroHtml, /design:|auth:/)
 
-      const cardHtml = /<article class="in-panel card" data-project-card>([\s\S]*?)<\/article>/.exec(fleetHtml)?.[1] || ""
-      assert.match(cardHtml, /<h3 class="in-heading card__title">spec<\/h3>/)
-      assert.match(cardHtml, /<a class="in-btn card__cta" href="\/spec\/" aria-label="Open spec KB">Open KB<\/a>/)
+      const cardMatch = /<article class="in-panel card" data-project-card([^>]*)>([\s\S]*?)<\/article>/.exec(fleetHtml)
+      assert.ok(cardMatch, "Expected project card on /")
+      assert.match(cardMatch[1], /aria-labelledby="project-card-title-spec"/)
+      const cardHtml = cardMatch[2]
+      assert.match(cardHtml, /<h3 id="project-card-title-spec" class="in-heading card__title">spec<\/h3>/)
+      assert.match(cardHtml, /<a class="in-btn card__cta" href="\/spec\/" aria-describedby="project-card-title-spec">Open knowledgebase<\/a>/)
+      assert.doesNotMatch(cardHtml, /aria-label="Open spec KB"/)
+      assert.doesNotMatch(cardHtml, />Open KB</)
       assert.doesNotMatch(cardHtml, /index\.json|llms\.txt/)
 
       assert.doesNotMatch(fleetHtml, /Developer &(?:amp;)? AI endpoints/)

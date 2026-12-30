@@ -303,10 +303,21 @@ export function renderFleetHtml({
     { href: "/base", label: "Base spec" },
     { href: "/setup", label: "+ Setup" },
   ]
+  const usedCardTitleIds = new Set()
   const cardsHtml = projects.length
     ? projects
-        .map(p => {
+        .map((p, idx) => {
           const base = `/${encodeURIComponent(p.slug)}/`
+          const rawIdSlug =
+            String(p.slug || "project")
+              .toLowerCase()
+              .replace(/[^a-z0-9_-]+/g, "-")
+              .replace(/^-+|-+$/g, "") || "project"
+          let cardTitleId = `project-card-title-${rawIdSlug}`
+          if (usedCardTitleIds.has(cardTitleId)) {
+            cardTitleId = `${cardTitleId}-${idx + 1}`
+          }
+          usedCardTitleIds.add(cardTitleId)
           const ownerCls = p.ownership === "hackclub" ? "in-chip--warn pill--custom" : "in-chip--info pill--info"
           const toolLinks = p.toolLinks || resolveProjectToolLinks(p)
           const toolsPills = (p.tools || [])
@@ -340,11 +351,11 @@ export function renderFleetHtml({
             className: "card__monogram",
             specRoot,
           })
-          return `<article class="in-panel card" data-project-card>
+          return `<article class="in-panel card" data-project-card aria-labelledby="${escapeAttr(cardTitleId)}">
             <div class="card__head">
               <div class="card__identity">
                 ${monogram}
-                <h3 class="in-heading card__title">${escapeHtml(p.name)}</h3>
+                <h3 id="${escapeAttr(cardTitleId)}" class="in-heading card__title">${escapeHtml(p.name)}</h3>
               </div>
               ${openBadge}
             </div>
@@ -355,7 +366,7 @@ export function renderFleetHtml({
             </div>
             ${previewsHtml}
             <div class="card__links">
-              <a class="in-btn card__cta" href="${escapeAttr(base)}" aria-label="${escapeAttr(`Open ${p.name} KB`)}">Open KB</a>
+              <a class="in-btn card__cta" href="${escapeAttr(base)}" aria-describedby="${escapeAttr(cardTitleId)}">Open knowledgebase</a>
             </div>
           </article>`
         })
@@ -391,7 +402,7 @@ export function renderFleetHtml({
 <main id="main" tabindex="-1" class="in-body page-shell">
   <section class="in-panel in-panel--focal hero">
     <div>
-      <h1 class="in-heading hero__title">spec knowledgebase console</h1>
+      <h1 class="in-heading hero__title">Knowledgebase console</h1>
       <p class="in-muted hero__sub">Project specs, ADRs, and review notes.</p>
     </div>
     <div class="hero__actions">

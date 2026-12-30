@@ -14,7 +14,7 @@ Initialize a brand-new git repository inside an allowed scan directory with the 
 - Click **Create new project** (`#tab-new`) to hide `#panel-discover` and reveal `#field-parent-dir` (`select` populated from `SPEC_SCAN_DIRS`).
 - Pick a parent directory, enter a lowercase hyphenated slug, optional display name/description, ownership (`personal` or `hackclub`), and tool checkboxes.
 - Submitting sends `POST /setup/onboard` with `create: true` and target `<parentDir>/<slug>`, initializes `git init -b main`, scaffolds starter files including `docs/ui/template.md`, optionally locks and materializes depth-1 `vendor/<tool>` checkouts in `spec.tools.lock.json` and installs `--frozen` hooks, and registers the project in `projects.json` (plus `apps.json` when `audit` is checked).
-- Displays the resulting **Open KB** link and copyable AI Synthesis Prompt upon completion.
+- Displays the resulting **Open knowledgebase** link and copyable AI Synthesis Prompt upon completion.
 
 ## Decision Log
 
