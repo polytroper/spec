@@ -466,6 +466,14 @@ main[tabindex="-1"]:focus-visible {
   padding: 4px 2px;
   border-radius: var(--in-r-xs);
 }
+.site-footer__drawers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  max-width: 100%;
+}
 .dev-drawer { max-width: 100%; }
 .dev-drawer__toggle {
   list-style: none;
@@ -1393,6 +1401,11 @@ mark.kb-hl--flash {
   .site-footer {
     flex-direction: column;
     align-items: stretch;
+  }
+  .site-footer__drawers {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
   }
   .dev-drawer { width: 100%; }
   .search-box { max-width: none; }

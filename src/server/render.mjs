@@ -361,23 +361,27 @@ export function renderFleetHtml({
       <span class="site-footer__brand">spec v${escapeHtml(version)}</span>
       ${renderModeToggleButton(mode)}
     </div>
-    <details class="dev-drawer">
-      <summary class="in-btn in-btn--ghost in-btn--sm dev-drawer__toggle">Developer &amp; AI endpoints</summary>
-      <div class="in-panel dev-drawer__body">
-        <div class="dev-drawer__group">
-          <span class="dev-drawer__label">Runtime</span>
+    <div class="site-footer__drawers">
+      <details class="dev-drawer">
+        <summary class="in-btn in-btn--ghost in-btn--sm dev-drawer__toggle">Runtime</summary>
+        <div class="in-panel dev-drawer__body">
           <div class="dev-drawer__items">${themeBadge}${authBadge}</div>
         </div>
-        <div class="dev-drawer__group">
-          <span class="dev-drawer__label">Console</span>
-          <div class="dev-drawer__items">
-            <a class="dev-drawer__link" href="/api/projects">api/projects</a>
-            <a class="dev-drawer__link" href="/base.md">base.md</a>
+      </details>
+      <details class="dev-drawer">
+        <summary class="in-btn in-btn--ghost in-btn--sm dev-drawer__toggle">Endpoints</summary>
+        <div class="in-panel dev-drawer__body">
+          <div class="dev-drawer__group">
+            <span class="dev-drawer__label">Console</span>
+            <div class="dev-drawer__items">
+              <a class="dev-drawer__link" href="/api/projects">api/projects</a>
+              <a class="dev-drawer__link" href="/base.md">base.md</a>
+            </div>
           </div>
+          ${projectFeedsHtml}
         </div>
-        ${projectFeedsHtml}
-      </div>
-    </details>
+      </details>
+    </div>
   </footer>
 </main>`
 
@@ -839,14 +843,11 @@ export function renderBaseSpecHtml({
       ${renderModeToggleButton(mode)}
     </div>
     <details class="dev-drawer">
-      <summary class="in-btn in-btn--ghost in-btn--sm dev-drawer__toggle">Developer &amp; AI endpoints</summary>
+      <summary class="in-btn in-btn--ghost in-btn--sm dev-drawer__toggle">Endpoints</summary>
       <div class="in-panel dev-drawer__body">
-        <div class="dev-drawer__group">
-          <span class="dev-drawer__label">Endpoints</span>
-          <div class="dev-drawer__items">
-            <a class="dev-drawer__link" href="/base.md">base.md</a>
-            <a class="dev-drawer__link" href="/api/base">api/base</a>
-          </div>
+        <div class="dev-drawer__items">
+          <a class="dev-drawer__link" href="/base.md">base.md</a>
+          <a class="dev-drawer__link" href="/api/base">api/base</a>
         </div>
       </div>
     </details>

@@ -1081,13 +1081,19 @@ test("navigation is deduplicated, plumbing moves into collapsible dev drawers, p
       assert.match(cardHtml, /<a class="in-btn card__cta" href="\/spec\/" aria-label="Open spec KB">Open KB<\/a>/)
       assert.doesNotMatch(cardHtml, /index\.json|llms\.txt/)
 
+      assert.doesNotMatch(fleetHtml, /Developer &(?:amp;)? AI endpoints/)
       const footerHtml = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(fleetHtml)?.[1] || ""
-      assert.match(footerHtml, /<details class="dev-drawer">/)
-      assert.match(footerHtml, /api\/projects/)
-      assert.match(footerHtml, /base\.md/)
-      assert.match(footerHtml, /\/spec\/index\.json/)
-      assert.match(footerHtml, /\/spec\/llms\.txt/)
-      assert.match(footerHtml, /auth:/)
+      const footerDrawers = [...footerHtml.matchAll(/<details class="dev-drawer">([\s\S]*?)<\/details>/g)].map(m => m[1])
+      assert.equal(footerDrawers.length, 2, `Expected 2 footer disclosures on /, got ${footerDrawers.length}`)
+      assert.match(footerDrawers[0], /<summary class="in-btn in-btn--ghost in-btn--sm dev-drawer__toggle">Runtime<\/summary>/)
+      assert.match(footerDrawers[0], /auth:/)
+      assert.doesNotMatch(footerDrawers[0], /api\/projects/)
+      assert.match(footerDrawers[1], /<summary class="in-btn in-btn--ghost in-btn--sm dev-drawer__toggle">Endpoints<\/summary>/)
+      assert.match(footerDrawers[1], /api\/projects/)
+      assert.match(footerDrawers[1], /base\.md/)
+      assert.match(footerDrawers[1], /\/spec\/index\.json/)
+      assert.match(footerDrawers[1], /\/spec\/llms\.txt/)
+      assert.doesNotMatch(footerDrawers[1], /auth:/)
 
       const kbHtml = await (await fetch(`${baseUrl}/spec/`)).text()
       const articleIdx = kbHtml.indexOf('<article class="in-panel in-prose-doc kb__content prose"')
@@ -1096,12 +1102,15 @@ test("navigation is deduplicated, plumbing moves into collapsible dev drawers, p
       assert.doesNotMatch(kbHtml, /class="kb-ai-bar"/)
 
       const baseHtml = await (await fetch(`${baseUrl}/base`)).text()
+      assert.doesNotMatch(baseHtml, /Developer &(?:amp;)? AI endpoints/)
       const baseHeader = /<header class="topbar in-topbar">([\s\S]*?)<\/header>/.exec(baseHtml)?.[1] || ""
       assert.doesNotMatch(baseHeader, /base\.md/)
       const baseFooter = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(baseHtml)?.[1] || ""
       assert.match(baseFooter, /<details class="dev-drawer">/)
+      assert.match(baseFooter, /<summary class="in-btn in-btn--ghost in-btn--sm dev-drawer__toggle">Endpoints<\/summary>/)
       assert.match(baseFooter, /href="\/base\.md"/)
       assert.match(baseFooter, /href="\/api\/base"/)
+      assert.doesNotMatch(baseFooter, /<span class="dev-drawer__label">Endpoints<\/span>/)
 
       const setupHtml = await (await fetch(`${baseUrl}/setup`)).text()
       const setupHeader = /<header class="topbar in-topbar">([\s\S]*?)<\/header>/.exec(setupHtml)?.[1] || ""

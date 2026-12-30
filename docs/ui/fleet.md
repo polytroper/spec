@@ -15,7 +15,7 @@ Serve as the fast, scannable launchpad across every registered repository's know
 - Filter cards live via `#fleet-filter` (matches project name, description, ownership, or tool tags).
 - Click the single primary **Open KB** button on each card to open `/<slug>/`, or click an `audit`, `design`, or `auth` bridge chip to jump to that tool's dashboard/console/fallback destination (with descriptive `aria-label` names).
 - Open **Base spec** (`/base`) or **+ Setup** (`/setup`) from the sticky topbar (zero duplicates in the hero); when `SPEC_TOOLKIT_LINKS` is configured, jump to sibling tools from the **Tools** dropdown menu; when signed in via OIDC, use **Sign out** (`POST /~auth/logout`) in the topbar.
-- Expand **Developer & AI endpoints** in the footer drawer to view runtime badges (`design`, `auth`), `/api/projects`, `/base.md`, and per-project `index.json` / `llms.txt` feeds.
+- Expand **Runtime** in the footer drawer for runtime badges (`design`, `auth`), or **Endpoints** for `/api/projects`, `/base.md`, and per-project `index.json` / `llms.txt` feeds.
 - Keyboard-first: skip link, single `<h1>`, high-contrast `:focus-visible` outlines, zero horizontal overflow down to `320px`.
 - Scope boundary: no project editing, deletion, or onboarding forms inline (those live on `/setup`).
 
@@ -33,6 +33,7 @@ Serve as the fast, scannable launchpad across every registered repository's know
 - **2026-12-27:** Deduplicate topbar and hero navigation (`Base spec` and `+ Setup` live only in the topbar; hero keeps project count only), replace repeated card links with plain `<h3>` titles and one prominent `Open KB` primary CTA (`.btn--primary.btn-primary.card__cta`) per project, tuck runtime badges (`design`, `auth`) and machine-readable endpoints (`api/projects`, `base.md`, per-project `index.json`/`llms.txt`) into a collapsed footer `<details class="dev-drawer">`, raise desktop `.tool-link` chips to `>= 36px` (zero tiny tap targets at `1440x900`), and support opt-in cross-tool links via `SPEC_TOOLKIT_LINKS` in a topbar `Tools` menu.
 - **2026-12-27:** Switch topbar **Sign out** form action to `/~auth/logout` and deep-link `auth` tool bridge chips for non-`auth` projects directly to `${authBase}/apps/<slug>` ([ADR-0012](../decisions/0012-tilde-prefixed-in-project-tool-routes.md)).
 - **2026-12-29:** Adopt the Indium fleet design system (`data-indium-app="spec"`, default dark mode with footer dark/light toggle, `3px` horizon spine, single `.in-panel--focal` hero card, neutral gray card panels, `BookMarked` topbar icon, per-app fleet icons from `vendor/design/exports/fleet-icons.mjs` with neutral generic monograms for `manimator` and Hack Club projects, and unauthenticated public `/~design/{tokens.css,indium.css,fonts/*,icons/*}` assets) ([ADR-0014](../decisions/0014-adopt-indium-fleet-design-system.md)).
+- **2026-12-30:** Split the compound footer `Developer & AI endpoints` disclosure into separate single-concept **Runtime** (`design`, `auth` badges) and **Endpoints** (`/api/projects`, `/base.md`, per-project `index.json` / `llms.txt`) drawers wrapped in `.site-footer__drawers` for honest single-concept grouping.
 
 ## Screenshots
 
