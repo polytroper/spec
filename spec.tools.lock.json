@@ -4,12 +4,12 @@
     "auth": {
       "path": "vendor/auth",
       "repoUrl": "https://github.com/polytroper/auth.git",
-      "commit": "b7fe1d38ca39189208bd3340763f9e4750ab3b61"
+      "commit": "5c36ee99cc7391a9222c1519d373a982a0ec0016"
     },
     "design": {
       "path": "vendor/design",
       "repoUrl": "https://github.com/polytroper/design.git",
-      "commit": "41db07037e4bbdc541e6d2a0758025d2d19514ab"
+      "commit": "1d726f7ed132438716a8c5baf88b248d3010d086"
     }
   }
 }
