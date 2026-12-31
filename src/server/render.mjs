@@ -67,6 +67,7 @@ function renderShell({
   body,
   theme,
   script = "",
+  footerScripts = "",
   mode = "dark",
   designAssetsBase = "/~design",
   faviconHref = undefined,
@@ -107,6 +108,7 @@ function renderShell({
     script,
   ].filter(Boolean).join("\n")
   const scriptTag = scripts ? `<script>${scripts}</script>` : ""
+  const extraScripts = footerScripts ? `\n  ${footerScripts}` : ""
   return `<!DOCTYPE html>
 <html lang="en" data-indium-app="spec" data-indium-mode="${escapeAttr(safeMode)}">
 <head>
@@ -122,7 +124,7 @@ function renderShell({
   <div class="in-app-shell in-shell">
     ${body}
   </div>
-  ${scriptTag}
+  ${scriptTag}${extraScripts}
 </body>
 </html>
 `
@@ -158,6 +160,16 @@ function formatKbPageTitle(doc, project) {
   return `${docTitle} · ${projName} · spec`
 }
 
+function renderSpecFeedbackButton(canFeedback = false) {
+  if (!canFeedback) return ""
+  return `<button type="button" class="in-btn in-btn--ghost in-btn--sm in-fleet-feedback-btn" data-open-feedback data-feedback-app="spec" aria-haspopup="dialog" aria-expanded="false" title="Send feedback (Ctrl+Shift+D / Option+Shift+D)">Feedback</button>`
+}
+
+function renderSpecDashWidget(canFeedback = false) {
+  if (!canFeedback) return ""
+  return `<script type="module" src="/~dash/widget.js" data-dash-app="spec" data-dash-base="/~dash"></script>`
+}
+
 function renderTopbar({
   brandHref = "/",
   brandLabel = "spec",
@@ -168,6 +180,7 @@ function renderTopbar({
   rightLinks = [],
   toolkitLinks = [],
   showSignOut = false,
+  canFeedback = false,
   allowFleetIcons = true,
   specRoot = SPEC_ROOT,
   repoRoot = null,
@@ -188,11 +201,12 @@ function renderTopbar({
           )
           .join("")}</div></details>`
       : ""
+  const feedbackHtml = centralMode ? renderSpecFeedbackButton(canFeedback) : ""
   const signOutHtml = showSignOut
     ? `<form class="topbar-form" method="post" action="/~auth/logout"><button type="submit" class="in-btn in-btn--ghost in-btn--sm nav-link nav-link--btn">Sign out</button></form>`
     : ""
   const navAria = centralMode ? "Primary navigation" : "Knowledgebase navigation"
-  const navContent = `${linksHtml}${toolkitMenuHtml}${signOutHtml}`
+  const navContent = `${linksHtml}${toolkitMenuHtml}${feedbackHtml}${signOutHtml}`
   const navHtml = navContent
     ? `\n    <nav id="topbar-nav" class="in-nav topbar__right" aria-label="${navAria}">${navContent}</nav>`
     : ""
@@ -224,7 +238,7 @@ function renderTopbar({
           : `<span class="brand brand--sub">${trailInnerHtml}</span>`
       }</div>`
     : `<a class="brand in-brand" href="${escapeAttr(brandHref)}">${monogramHtml}<span class="brand__label">${escapeHtml(brandLabel)}</span></a>`
-  const collapsible = rightLinks.length + (toolkitMenuHtml ? 1 : 0) + (showSignOut ? 1 : 0) > 1
+  const collapsible = rightLinks.length + (toolkitMenuHtml ? 1 : 0) + (feedbackHtml ? 1 : 0) + (showSignOut ? 1 : 0) > 1
   const toggleHtml = collapsible
     ? `<button type="button" class="in-btn in-btn--sm topbar__toggle" aria-expanded="false" aria-controls="topbar-nav" data-nav-toggle>Menu</button>`
     : ""
@@ -398,7 +412,8 @@ export function renderFleetHtml({
       </div>`
     : ""
 
-  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc"), specRoot })}
+  const showFeedback = Boolean(auth?.canFeedback)
+  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc"), canFeedback: showFeedback, specRoot })}
 <main id="main" tabindex="-1" class="in-body page-shell">
   <section class="in-panel in-panel--focal hero">
     <div>
@@ -453,6 +468,7 @@ export function renderFleetHtml({
     body,
     theme,
     script: FLEET_FILTER_JS,
+    footerScripts: renderSpecDashWidget(showFeedback),
     mode,
     designAssetsBase,
     specRoot,
@@ -658,6 +674,7 @@ export function renderKbHtml({
           ? null
           : { label: "spec", sep: "·", slug: "spec", ownership: "personal" })
 
+  const showFeedback = Boolean(centralMode && auth?.canFeedback)
   const body = `${renderTopbar({
     brandHref,
     brandLabel,
@@ -668,6 +685,7 @@ export function renderKbHtml({
     rightLinks,
     toolkitLinks,
     showSignOut: Boolean(centralMode && auth?.mode === "oidc"),
+    canFeedback: showFeedback,
     allowFleetIcons,
     specRoot,
     repoRoot,
@@ -729,6 +747,7 @@ export function renderKbHtml({
     body,
     theme,
     script: KB_CLIENT_JS,
+    footerScripts: renderSpecDashWidget(showFeedback),
     mode,
     designAssetsBase,
     faviconHref: resolvedFaviconHref,
@@ -773,7 +792,8 @@ export function renderSetupHtml({
         .join("")
     : `<option value="">No scan directories configured (set SPEC_SCAN_DIRS)</option>`
 
-  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", brandTrail: { label: "Setup", sep: "/" }, centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc"), specRoot })}
+  const showFeedback = Boolean(auth?.canFeedback)
+  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", brandTrail: { label: "Setup", sep: "/" }, centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc"), canFeedback: showFeedback, specRoot })}
 <main id="main" tabindex="-1" class="in-body page-shell" data-setup-app>
   <div class="in-section-head">
     <h1 class="in-heading hero__title">Setup</h1>
@@ -871,6 +891,7 @@ export function renderSetupHtml({
     body,
     theme,
     script: SETUP_CLIENT_JS,
+    footerScripts: renderSpecDashWidget(showFeedback),
     mode,
     designAssetsBase,
     specRoot,
@@ -892,7 +913,8 @@ export function renderBaseSpecHtml({
   ]
   const statusLabel = baseSpec.customized ? "Customized" : "Default"
   const statusCls = baseSpec.customized ? "in-chip in-chip--ok pill pill--ok" : "in-chip in-chip--info pill pill--info"
-  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", brandTrail: { label: "Base spec", sep: "/" }, centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc"), specRoot })}
+  const showFeedback = Boolean(auth?.canFeedback)
+  const body = `${renderTopbar({ brandHref: "/", brandLabel: "spec", brandTrail: { label: "Base spec", sep: "/" }, centralMode: true, rightLinks, toolkitLinks, showSignOut: Boolean(auth?.mode === "oidc"), canFeedback: showFeedback, specRoot })}
 <main id="main" tabindex="-1" class="in-body page-shell" data-base-app>
   <section class="in-panel in-panel--focal hero base-head">
     <div>
@@ -948,6 +970,7 @@ export function renderBaseSpecHtml({
     body,
     theme,
     script: BASE_SPEC_CLIENT_JS,
+    footerScripts: renderSpecDashWidget(showFeedback),
     mode,
     designAssetsBase,
     specRoot,

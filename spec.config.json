@@ -6,6 +6,6 @@
   "commentsFile": "tmp/kb_comments.jsonl",
   "ownership": "personal",
   "themePolicy": "polytroper-design",
-  "tools": ["spec", "audit", "design", "auth"],
+  "tools": ["spec", "audit", "design", "auth", "dash"],
   "sync": { "cooldownSec": 21600 }
 }

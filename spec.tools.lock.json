@@ -6,10 +6,15 @@
       "repoUrl": "https://github.com/polytroper/auth.git",
       "commit": "60c69e052e8d369d3090d0ad6755c96089bad021"
     },
+    "dash": {
+      "path": "vendor/dash",
+      "repoUrl": "https://github.com/polytroper/dash.git",
+      "commit": "496e56fa21227ddbfd938bd2929182a34539ab2e"
+    },
     "design": {
       "path": "vendor/design",
       "repoUrl": "https://github.com/polytroper/design.git",
-      "commit": "1b46dca10ed3e73dbb8aa15fbb7ebdb7aa58a091"
+      "commit": "cf9b7f0312c72699702745e1de4b83cb771c115b"
     }
   }
 }

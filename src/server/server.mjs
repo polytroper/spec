@@ -146,6 +146,50 @@ export function createSpecServer({
   const hasDesignAdapter = fs.existsSync(designAdapterPath)
   const hasDesignIndium = hasDesignAdapter && fs.existsSync(path.join(selfRoot, "vendor/design/systems/indium/raw/system.css"))
   const designAssetsBase = hasDesignIndium ? "/~design" : null
+  const dashAdapterPath = path.join(selfRoot, "vendor/dash/adapters/node.mjs")
+  const hasDashAdapter = fs.existsSync(dashAdapterPath)
+  let dashModPromise = null
+  let dashMwPromise = null
+  const getDashMod = () => {
+    if (!hasDashAdapter) return Promise.resolve(null)
+    if (!dashModPromise) {
+      dashModPromise = import(pathToFileURL(dashAdapterPath).href).catch(() => null)
+    }
+    return dashModPromise
+  }
+  const getDashMiddleware = () => {
+    if (!hasDashAdapter) return Promise.resolve(null)
+    if (!dashMwPromise) {
+      dashMwPromise = getDashMod()
+        .then(mod => {
+          if (typeof mod?.createDashMiddleware !== "function") return null
+          return mod.createDashMiddleware({
+            rootDir: selfRoot,
+            appSlug: "spec",
+            dashUrl: authConfig?.dashUrl || process.env.SPEC_DASH_URL || "http://127.0.0.1:4160",
+            basePath: "/~dash",
+          })
+        })
+        .catch(() => null)
+    }
+    return dashMwPromise
+  }
+  const resolveSpecCanFeedback = async authObj => {
+    if (!authActive || !authObj?.ok) return false
+    const mod = await getDashMod()
+    if (typeof mod?.checkFeedbackAuthorization !== "function") return false
+    return mod.checkFeedbackAuthorization({
+      auth: {
+        ok: true,
+        role: authObj.role || (authObj.mode === "oidc" ? "member" : "owner"),
+        userId: authObj.userId || authObj.email || null,
+        email: authObj.email || null,
+        method: authObj.mode || "session",
+      },
+      appSlug: "spec",
+      dashUrl: authConfig?.dashUrl || process.env.SPEC_DASH_URL || "http://127.0.0.1:4160",
+    })
+  }
   const fleetIconsReady = loadFleetIcons(selfRoot)
   let designMwPromise = null
 
@@ -303,6 +347,29 @@ export function createSpecServer({
       res.writeHead(204, { "Cache-Control": "public, max-age=86400" })
       res.end()
       return
+    }
+
+    // Redirect legacy /~/dash* -> 301 /~dash* and serve public dash widget/nav assets.
+    if (hasDashAdapter && (pathname === "/~/dash" || pathname.startsWith("/~/dash/"))) {
+      const rest = pathname === "/~/dash" ? "" : pathname.slice("/~/dash".length)
+      sendRedirect(res, `/~dash${rest}${urlObj.search || ""}`, { status: 301, authActive })
+      return
+    }
+    if (
+      hasDashAdapter &&
+      (method === "GET" || method === "HEAD") &&
+      (
+        pathname === "/~dash/widget.js" ||
+        pathname === "/~dash/widget.css" ||
+        pathname === "/~dash/tokens.css" ||
+        pathname === "/~dash/favicon.svg" ||
+        pathname === "/~dash/icons/dash.svg" ||
+        pathname === "/~dash/assets/fleet-nav.js" ||
+        pathname === "/~dash/assets/fleet-nav.css"
+      )
+    ) {
+      const dashMw = await getDashMiddleware()
+      if (dashMw && dashMw(req, res, () => false) !== false) return
     }
 
     // Mount /~design (and legacy /~/design* -> 301 /~design*) BEFORE auth redirect middleware so public
@@ -611,6 +678,16 @@ export function createSpecServer({
       const qs = urlObj.search || ""
       sendRedirect(res, `/~spec${rest}${qs}`, { status: 301, authActive })
       return
+    }
+
+    // Authenticated /~dash embed & feedback API proxy
+    if (hasDashAdapter && (pathname === "/~dash" || pathname.startsWith("/~dash/"))) {
+      const dashMw = await getDashMiddleware()
+      if (dashMw && dashMw(req, res, () => false) !== false) return
+    }
+
+    if (wantsHtml(req) && auth?.ok && authActive) {
+      auth.canFeedback = await resolveSpecCanFeedback(auth)
     }
 
     // Embedded self KB at /~spec and /~spec/* (identical to every other app's /~spec/)

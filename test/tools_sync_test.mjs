@@ -32,7 +32,7 @@ function git(args, cwd, env = FILE_PROTO_ENV) {
 }
 
 test("defaultToolsForOwnership keeps personal tools off Hack Club repos by default", () => {
-  assert.deepEqual(defaultToolsForOwnership("personal"), ["spec", "audit", "design", "auth"])
+  assert.deepEqual(defaultToolsForOwnership("personal"), ["spec", "audit", "design", "auth", "dash"])
   assert.deepEqual(defaultToolsForOwnership("hackclub"), ["spec"])
 })
 

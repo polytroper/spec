@@ -339,6 +339,9 @@ function renderManagedAgentsBlock({ name, tools, ownership, themePolicy }) {
   const authLine = ownership !== "hackclub" && tools.includes("auth")
     ? "- Auth policy: use `auth` (`vendor/auth` / `auth.indy.rip`) for personal app authentication, Cloudflare Access env sync, OIDC, or forward-auth."
     : null
+  const dashLine = ownership !== "hackclub" && tools.includes("dash")
+    ? "- Fleet topbar & Feedback button: mount `/~dash` via `vendor/dash/adapters/node.mjs` and render the standard Indium `.in-topbar` controls (`Tools ▾` owner-only via `renderToolSwitcherHtml`, `Feedback` button + `widget.js` strictly gated via `checkFeedbackAuthorization` to owners or users explicitly authorized in `dash` for this app)."
+    : null
   return [
     MANAGED_START,
     `## spec Knowledgebase & Personal Tools (${name})`,
@@ -352,6 +355,7 @@ function renderManagedAgentsBlock({ name, tools, ownership, themePolicy }) {
     "- Dev server contract: honor `PORT` and `HOST`, serve cleanly from `/` with `/~spec/` mounted in dev, and respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` so any reverse proxy can expose branch previews automatically.",
     paletteLine,
     ...(authLine ? [authLine] : []),
+    ...(dashLine ? [dashLine] : []),
     "- Always write \"Hack Club\" with that exact capitalization.",
     "- **Clickable live deployment links at the bottom of replies:** End change/deploy replies with a **Live Links** section of real clickable Markdown hyperlinks (e.g. [https://app.indy.rip](https://app.indy.rip) — never backticked URLs or bare relative paths), top-level live URL first plus relevant sub-pages.",
     MANAGED_END,
@@ -583,13 +587,13 @@ export function onboardRepo({
   )
   writeIfMissing(
     "docs/engineering-principles.md",
-    `# Engineering Principles\n\n1. Keep architecture decisions documented in [decisions/](decisions/README.md).\n2. Serve project docs in development at \`/~spec/\` via \`${inspection.stack.adapter}\`.\n3. Follow the portable Dev Server Contract: honor \`PORT\` and \`HOST\`, serve cleanly from \`/\` (avoid hardcoded subpath prefixes), mount \`/~spec/\` in dev, and respect \`DEV_ALLOWED_HOSTS\`, \`X-Forwarded-Host\`, and \`X-Forwarded-Proto\`.\n4. Keep enabled personal tools (${tools.join(", ")}) updated via \`./bin/spec-sync\`.\n${ownership !== "hackclub" && tools.includes("auth") ? "5. Use `auth` (`vendor/auth/adapters/node-auth.mjs` or OIDC) for fail-closed origin authentication.\n" : ""}`
+    `# Engineering Principles\n\n1. Keep architecture decisions documented in [decisions/](decisions/README.md).\n2. Serve project docs in development at \`/~spec/\` via \`${inspection.stack.adapter}\`.\n3. Follow the portable Dev Server Contract: honor \`PORT\` and \`HOST\`, serve cleanly from \`/\` (avoid hardcoded subpath prefixes), mount \`/~spec/\` in dev, and respect \`DEV_ALLOWED_HOSTS\`, \`X-Forwarded-Host\`, and \`X-Forwarded-Proto\`.\n4. Keep enabled personal tools (${tools.join(", ")}) updated via \`./bin/spec-sync\`.\n${ownership !== "hackclub" && tools.includes("auth") ? "5. Use `auth` (`vendor/auth/adapters/node-auth.mjs` or OIDC) for fail-closed origin authentication.\n" : ""}${ownership !== "hackclub" && tools.includes("dash") ? "6. Mount `/~dash` via `vendor/dash/adapters/node.mjs` and check feedback authorization fail-closed with `checkFeedbackAuthorization` before rendering the topbar `Feedback` button or loading `widget.js`.\n" : ""}`
   )
   writeIfMissing(
     "docs/ui-ux-principles.md",
     ownership === "hackclub"
       ? `# UI/UX Principles\n\n1. Keep pages clear, concise, and sleek; avoid unnecessary copy explaining every feature.\n2. Follow this Hack Club project's custom design system (\`themePolicy: project-custom\`).\n3. Maintain WCAG 2.1 AA contrast, visible keyboard focus, and mobile responsiveness.\n`
-      : `# UI/UX Principles\n\n1. Keep pages clear, concise, and sleek; avoid unnecessary copy explaining every feature.\n2. Default to \`polytroper/design\` (\`vendor/design\`, Indium design system & palette \`indium\`) for personal apps (supersedes deprecated \`polytroper/palette\`).\n3. Maintain WCAG 2.1 AA contrast (>= 4.5:1), visible focus indicators, reduced-motion support, and 320px reflow.\n`
+      : `# UI/UX Principles\n\n1. Keep pages clear, concise, and sleek; avoid unnecessary copy explaining every feature.\n2. Default to \`polytroper/design\` (\`vendor/design\`, Indium design system & palette \`indium\`) for personal apps (supersedes deprecated \`polytroper/palette\`).\n3. Maintain WCAG 2.1 AA contrast (>= 4.5:1), visible focus indicators, reduced-motion support, and 320px reflow.\n4. Use the standard Indium \`.in-topbar\` navigation bar with owner-only \`Tools ▾\` and a \`Feedback\` button (\`vendor/dash/adapters/node.mjs\`) shown strictly to owners or users specifically authorized in \`dash\` to provide feedback to this app.\n`
   )
   writeIfMissing(
     "docs/decisions/template.md",

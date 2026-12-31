@@ -83,7 +83,7 @@ test("inspectRepo discovers AI context, stack, ownership, and preserves existing
       slug: "fresh-app",
       name: "Fresh App",
       ownership: "personal",
-      tools: ["spec", "audit"],
+      tools: ["spec", "audit", "dash"],
       create: true,
       installSubmodules: false,
       installHooks: true,
@@ -100,12 +100,15 @@ test("inspectRepo discovers AI context, stack, ownership, and preserves existing
     assert.match(uiTemplate, /## Decision Log/)
     const newUi = fs.readFileSync(path.join(newRepo, "docs/ui-ux-principles.md"), "utf8")
     assert.match(newUi, /clear, concise, and sleek/i)
+    assert.match(newUi, /Feedback/)
     const newAgents = fs.readFileSync(path.join(newRepo, "AGENTS.md"), "utf8")
     assert.match(newAgents, /base-spec\.md/)
     assert.match(newAgents, /docs\/ui\//)
     assert.match(newAgents, /\/~spec\//)
+    assert.match(newAgents, /\/~dash/)
     const newEng = fs.readFileSync(path.join(newRepo, "docs/engineering-principles.md"), "utf8")
     assert.match(newEng, /\/~spec\//)
+    assert.match(newEng, /checkFeedbackAuthorization/)
     assert.ok(fs.existsSync(path.join(newRepo, "audit.config.mjs")))
     assert.ok(fs.existsSync(auditFile))
 

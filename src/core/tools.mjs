@@ -71,7 +71,7 @@ export const PERSONAL_TOOLS = {
     repoUrl: "https://github.com/polytroper/dash.git",
     submodulePath: "vendor/dash",
     visibility: "private",
-    defaultPersonal: false,
+    defaultPersonal: true,
     defaultHackClub: false,
     description: "Centralized multi-app vital dashboard, dev-deployment feedback overlay, and T3 work queue bridge.",
   },
