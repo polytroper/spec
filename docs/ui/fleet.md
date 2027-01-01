@@ -11,7 +11,7 @@ Serve as the fast, scannable launchpad across every registered repository's know
 
 ## Expected User Interactions
 
-- Scan project cards showing name, concise description, ownership pill (`personal` / `hackclub`), enabled tool pills (with `audit`, `design`, and `auth` wired as labeled, clickable bridge links while `spec`, ownership, and legacy `palette` remain static status pills), doc count or open-comment warning badge, and optional live dev-preview links (`SPEC_DEV_ROUTES_FILE`).
+- Scan project cards showing name, concise description, a compact passive metadata row (`.card__meta`) with ownership pill (`personal` / `hackclub`) and unlinked tool tags (`spec`, `dash`, legacy `palette`), a dedicated interactive tool-links row (`.card__tools`, omitted when empty) with uniform bordered `.tool-link` bridge buttons (`audit`, `design`, `auth`), doc count or open-comment warning badge, and optional live dev-preview links (`SPEC_DEV_ROUTES_FILE`).
 - Filter cards live via `#fleet-filter` (matches project name, description, ownership, or tool tags).
 - Click the single primary **Open knowledgebase** button on each card to open `/<slug>/` (using `aria-describedby` pointing to the card's unique `<h3>` heading alongside `<article aria-labelledby>`), or click an `audit`, `design`, or `auth` bridge chip to jump to that tool's dashboard/console/fallback destination (with descriptive `aria-label` names).
 - Open **Base spec** (`/base`) or **+ Setup** (`/setup`) from the sticky topbar (zero duplicates in the hero); when `SPEC_TOOLKIT_LINKS` is configured, jump to sibling tools from the **Tools** dropdown menu; when signed in via OIDC, use **Sign out** (`POST /~auth/logout`) in the topbar.
@@ -37,6 +37,7 @@ Serve as the fast, scannable launchpad across every registered repository's know
 - **2026-12-30:** Split the compound footer `Developer & AI endpoints` disclosure into separate single-concept **Runtime** (`design`, `auth` badges) and **Endpoints** (`/api/projects`, `/base.md`, per-project `index.json` / `llms.txt`) drawers wrapped in `.site-footer__drawers` for honest single-concept grouping.
 - **2026-12-30:** Trim repeated `spec` labels on `/` (`fb_dd8c56fab0f8057b`): keep `spec` in the topbar brand link and the `spec` project's `<h3>` card title, tighten the hero `<h1>` from `spec knowledgebase console` to `Knowledgebase console`, and replace the card primary CTA `Open KB` (`aria-label="Open <name> KB"`) with `Open knowledgebase` (`aria-describedby` targeting the card's unique `<h3>` heading `id`) to remove redundant label repetition and satisfy WCAG 2.1 SC 2.5.3 Label in Name.
 - **2027-01-01:** Sync `polytroper/design` `5e11432` and wire `/~design/indium.js` (`indium-aura.js`) when `designAssetsBase` is active for adaptive aura radius, 1px ripple-only card borders, and muted bg-tone dividers while keeping embedded non-`design` `/~spec/` zero-`/~design/`.
+- **2027-01-01:** Split home project card metadata badges (`.card__meta`) and interactive bordered tool bridge buttons (`.card__tools`, omitted when empty) into two dedicated flex-wrap rows so flat ~20px passive chips and tall 36px/44px interactive controls never mix heights or wrap jaggedly on narrow 360px viewports (`fb_69389797904f54e3`).
 
 ## Screenshots
 
