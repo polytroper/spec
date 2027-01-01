@@ -14,7 +14,7 @@
     "design": {
       "path": "vendor/design",
       "repoUrl": "https://github.com/polytroper/design.git",
-      "commit": "538cd2bdbb759bc3500d79f3eaec179542f38ab4"
+      "commit": "885fe5c65fb6d7cf854d9d3b13f7da6fa0ef26b8"
     }
   }
 }
