@@ -480,7 +480,7 @@ main[tabindex="-1"]:focus-visible {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px 16px;
   color: var(--in-faint);
   font-family: var(--in-font-mono);
@@ -507,9 +507,10 @@ main[tabindex="-1"]:focus-visible {
 .site-footer__drawers {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px 12px;
+  margin-left: auto;
   max-width: 100%;
 }
 .dev-drawer { max-width: 100%; }
@@ -532,6 +533,40 @@ main[tabindex="-1"]:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.site-footer .dev-drawer {
+  position: relative;
+  flex: 0 0 auto;
+}
+.site-footer .dev-drawer[open] {
+  z-index: 30;
+}
+.site-footer .dev-drawer[open]:focus-within {
+  z-index: 31;
+}
+.site-footer .dev-drawer[open] > .dev-drawer__toggle {
+  background-color: var(--in-raised);
+  color: var(--in-ink);
+}
+.site-footer .dev-drawer > .dev-drawer__body {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.5rem);
+  z-index: 30;
+  margin-top: 0;
+  padding: 14px 16px;
+  width: max-content;
+  min-width: 220px;
+  max-width: min(420px, calc(100vw - 48px));
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  background-color: var(--in-panel);
+  border: 1px solid var(--in-hairline);
+  border-radius: var(--in-r-md);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--in-inset) 70%, transparent);
+}
+:root[data-indium-mode="light"] .site-footer .dev-drawer > .dev-drawer__body {
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--in-ink) 12%, transparent);
 }
 .dev-drawer__group {
   display: flex;
@@ -1452,9 +1487,27 @@ mark.kb-hl--flash {
   .site-footer__drawers {
     flex-direction: column;
     align-items: stretch;
+    margin-left: 0;
     width: 100%;
   }
   .dev-drawer { width: 100%; }
+  .site-footer .dev-drawer {
+    flex: 1 1 auto;
+  }
+  .site-footer .dev-drawer > .dev-drawer__body {
+    position: static;
+    right: auto;
+    bottom: auto;
+    z-index: auto;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    max-height: none;
+    overflow-y: visible;
+    margin-top: 8px;
+    border: 0;
+    box-shadow: none;
+  }
   .search-box { max-width: none; }
   .in-btn,
   .in-nav-item,

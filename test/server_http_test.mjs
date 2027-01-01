@@ -164,7 +164,14 @@ test("central server serves fleet, /spec/, /~spec/, redirects legacy /~/spec/ ->
         assert.equal((await reopened.json()).status, "open")
 
         // Setup discover, inspect, onboard, and containment check
-        assert.equal((await fetch(`${baseUrl}/setup`)).status, 200)
+        const setupRes = await fetch(`${baseUrl}/setup`)
+        assert.equal(setupRes.status, 200)
+        const setupHtml = await setupRes.text()
+        const repoListBlock = /<div id="repo-list" class="repo-list" data-ssr-repos="1">([\s\S]*?)<\/div>\s*<\/div>/.exec(setupHtml)?.[1] || ""
+        assert.ok(repoListBlock, "Expected SSR #repo-list with data-ssr-repos=1 on /setup")
+        assert.ok(repoListBlock.includes(`data-repo-root="${sampleRepo}"`), "Expected SSR .repo-item data-repo-root for sampleRepo")
+        assert.match(repoListBlock, /sample-repo/)
+        assert.doesNotMatch(repoListBlock, /Loading repositories\.\.\./)
         const disc = await (await fetch(`${baseUrl}/setup/discover`)).json()
         assert.equal(disc.repos.length, 1)
         assert.equal(disc.repos[0].slug, "sample-repo")
@@ -190,6 +197,9 @@ test("central server serves fleet, /spec/, /~spec/, redirects legacy /~/spec/ ->
         assert.equal(obRes.status, 200)
         const obJson = await obRes.json()
         assert.equal(obJson.ok, true)
+        const setupAfterOnboard = await (await fetch(`${baseUrl}/setup`)).text()
+        const repoListAfter = /<div id="repo-list" class="repo-list" data-ssr-repos="1">([\s\S]*?)<\/div>\s*<\/div>/.exec(setupAfterOnboard)?.[1] || ""
+        assert.match(repoListAfter, /registered/)
         const sampleKbRes = await fetch(`${baseUrl}/sample-repo/`)
         assert.equal(sampleKbRes.status, 200)
         const sampleKbHtml = await sampleKbRes.text()
@@ -1138,11 +1148,22 @@ test("navigation is deduplicated, plumbing moves into collapsible dev drawers, p
       assert.match(footerDrawers[1], /\/spec\/llms\.txt/)
       assert.doesNotMatch(footerDrawers[1], /auth:/)
 
+      const fleetStyle = /<style>([\s\S]*?)<\/style>/.exec(fleetHtml)?.[1] || ""
+      assert.match(fleetStyle, /\.site-footer \.dev-drawer\s*\{[^}]*position:\s*relative;/)
+      assert.match(
+        fleetStyle,
+        /\.site-footer \.dev-drawer > \.dev-drawer__body\s*\{[^}]*position:\s*absolute;[^}]*right:\s*0;[^}]*bottom:\s*calc\(100% \+ 0\.5rem\);[^}]*background-color:\s*var\(--in-panel\);[^}]*border:\s*1px solid var\(--in-hairline\);/
+      )
+      const mobileCss = /@media \(max-width: 640px\)\s*\{([\s\S]*)/.exec(fleetStyle)?.[1] || ""
+      assert.match(mobileCss, /\.site-footer \.dev-drawer > \.dev-drawer__body\s*\{[^}]*position:\s*static;/)
+      assert.ok(fleetHtml.includes('querySelectorAll(".site-footer .dev-drawer")'), "Expected footer drawer popover script on /")
+
       const kbHtml = await (await fetch(`${baseUrl}/spec/`)).text()
       const articleIdx = kbHtml.indexOf('<article class="in-panel in-prose-doc kb__content prose"')
       const drawerIdx = kbHtml.indexOf('<details class="dev-drawer kb-dev-drawer">')
       assert.ok(articleIdx > 0 && drawerIdx > articleIdx, "Expected kb-dev-drawer after article on /spec/")
       assert.doesNotMatch(kbHtml, /class="kb-ai-bar"/)
+      assert.ok(!kbHtml.includes('querySelectorAll(".site-footer .dev-drawer")'), "Did not expect footer drawer popover script on /spec/")
 
       const baseHtml = await (await fetch(`${baseUrl}/base`)).text()
       assert.doesNotMatch(baseHtml, /Developer &(?:amp;)? AI endpoints/)
@@ -1154,14 +1175,19 @@ test("navigation is deduplicated, plumbing moves into collapsible dev drawers, p
       assert.match(baseFooter, /href="\/base\.md"/)
       assert.match(baseFooter, /href="\/api\/base"/)
       assert.doesNotMatch(baseFooter, /<span class="dev-drawer__label">Endpoints<\/span>/)
+      assert.ok(baseHtml.includes('querySelectorAll(".site-footer .dev-drawer")'), "Expected footer drawer popover script on /base")
 
       const setupHtml = await (await fetch(`${baseUrl}/setup`)).text()
       const setupHeader = /<header class="topbar in-topbar">([\s\S]*?)<\/header>/.exec(setupHtml)?.[1] || ""
       assert.doesNotMatch(setupHeader, /href="\/spec\/"/)
       assert.match(setupHtml, /class="in-btn in-btn--submit"/)
+      assert.ok(!setupHtml.includes('querySelectorAll(".site-footer .dev-drawer")'), "Did not expect footer drawer popover script on /setup")
+      const emptyRepoList = /<div id="repo-list" class="repo-list" data-ssr-repos="1">([\s\S]*?)<\/div>\s*<\/div>/.exec(setupHtml)?.[1] || ""
+      assert.ok(emptyRepoList.includes('<p class="in-empty empty-state">No git repositories discovered in configured scan directories.</p>'))
+      assert.doesNotMatch(emptyRepoList, /Loading repositories\.\.\./)
+      assert.ok(setupHtml.includes('repoListEl.dataset.ssrRepos !== "1"'))
       assert.ok(setupHtml.includes('placeholder="Select a discovered repo or enter a path"'))
       assert.doesNotMatch(setupHtml, /on the left/i)
-      assert.ok(setupHtml.includes('<p class="in-empty empty-state">Loading repositories...</p>'))
       const setupStyle = /<style>([\s\S]*?)<\/style>/.exec(setupHtml)?.[1] || ""
       assert.match(
         setupStyle,

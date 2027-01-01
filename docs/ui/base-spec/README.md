@@ -25,3 +25,4 @@ Give operators and AI agents one crisp, distraction-free home to read and govern
 - **2026-12-27:** Move raw `base.md` and `api/base` links out of the topbar into the collapsible footer `<details class="dev-drawer">`.
 - **2026-12-29:** Adopt Indium single `.in-panel--focal` header card, `.in-tabs`, `.in-prose-doc` reading surface, and dark/light mode toggle ([ADR-0014](../../decisions/0014-adopt-indium-fleet-design-system.md)).
 - **2026-12-30:** Rename the footer disclosure from compound `Developer & AI endpoints` to single-concept **Endpoints** and remove the redundant inner `Endpoints` sub-label.
+- **2027-01-01:** Render the `/base` footer `Endpoints` drawer body as an anchored, right-aligned upward popover above `640px` with Escape/outside-click dismissal so the trigger stays fixed on expand, falling back to in-flow stacking at `<= 640px` (`fb_dad5a7cee6304e97`).

@@ -427,12 +427,25 @@ export const SETUP_CLIENT_JS = `(() => {
   tabNew.addEventListener("click", () => setMode("new"));
   ownershipInput.addEventListener("change", () => applyToolDefaults(ownershipInput.value));
 
+  repoListEl.addEventListener("click", e => {
+    const btn = e.target && e.target.closest ? e.target.closest(".repo-item[data-repo-root]") : null;
+    if (!btn || !repoListEl.contains(btn)) return;
+    repoListEl.querySelectorAll(".repo-item").forEach(el => {
+      el.classList.remove("is-selected");
+      el.setAttribute("aria-pressed", "false");
+    });
+    btn.classList.add("is-selected");
+    btn.setAttribute("aria-pressed", "true");
+    inspectRepo(btn.dataset.repoRoot);
+  });
+
   async function loadRepos() {
     try {
       const res = await fetch("/setup/discover", { headers: { Accept: "application/json" } });
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
       const repos = Array.isArray(data.repos) ? data.repos : [];
+      repoListEl.dataset.ssrRepos = "1";
       if (!repos.length) {
         repoListEl.innerHTML = '<p class="in-empty empty-state">No git repositories discovered in configured scan directories.</p>';
         return;
@@ -442,6 +455,7 @@ export const SETUP_CLIENT_JS = `(() => {
         btn.type = "button";
         btn.className = "in-btn in-btn--select repo-item";
         btn.setAttribute("aria-pressed", "false");
+        btn.dataset.repoRoot = r.repoRoot;
         btn.innerHTML =
           '<div class="repo-item__top"><span>' + esc(r.name) + "</span>" +
           '<span class="in-chip ' + (r.ownership === "hackclub" ? "in-chip--warn pill--custom" : "in-chip--info pill--info") + ' pill">' + esc(r.ownership) + "</span></div>" +
@@ -451,19 +465,12 @@ export const SETUP_CLIENT_JS = `(() => {
           "<span>ai guides: " + esc(r.aiGuidesCount) + "</span>" +
           (r.registered ? '<span class="in-chip in-chip--ok pill pill--ok">registered</span>' : "") +
           "</div>";
-        btn.addEventListener("click", () => {
-          repoListEl.querySelectorAll(".repo-item").forEach(el => {
-            el.classList.remove("is-selected");
-            el.setAttribute("aria-pressed", "false");
-          });
-          btn.classList.add("is-selected");
-          btn.setAttribute("aria-pressed", "true");
-          inspectRepo(r.repoRoot);
-        });
         return btn;
       }));
     } catch {
-      repoListEl.innerHTML = '<p class="in-empty empty-state">Could not discover repositories.</p>';
+      if (repoListEl.dataset.ssrRepos !== "1") {
+        repoListEl.innerHTML = '<p class="in-empty empty-state">Could not discover repositories.</p>';
+      }
     }
   }
 
@@ -562,7 +569,9 @@ export const SETUP_CLIENT_JS = `(() => {
     }
   });
 
-  loadRepos();
+  if (repoListEl.dataset.ssrRepos !== "1") {
+    loadRepos();
+  }
 })();
 `
 
@@ -767,6 +776,46 @@ export const MODE_TOGGLE_CLIENT_JS = `(() => {
     btn.addEventListener("click", () => {
       const cur = root.dataset.indiumMode === "light" ? "light" : "dark";
       applyMode(cur === "light" ? "dark" : "light");
+    });
+  });
+})();
+`
+
+export const FOOTER_DRAWERS_CLIENT_JS = `(() => {
+  const drawers = [...document.querySelectorAll(".site-footer .dev-drawer")];
+  if (!drawers.length) return;
+
+  function closeOthers(active) {
+    drawers.forEach(d => {
+      if (d !== active && d.open) d.open = false;
+    });
+  }
+
+  drawers.forEach(drawer => {
+    const summary = drawer.querySelector(":scope > summary");
+    if (summary) {
+      summary.addEventListener("click", () => {
+        if (!drawer.open) closeOthers(drawer);
+      });
+    }
+    drawer.addEventListener("toggle", () => {
+      if (drawer.open) closeOthers(drawer);
+    });
+  });
+
+  document.addEventListener("click", e => {
+    drawers.forEach(d => {
+      if (d.open && !d.contains(e.target)) d.open = false;
+    });
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    drawers.forEach(d => {
+      if (!d.open) return;
+      const hadFocus = d.contains(document.activeElement);
+      d.open = false;
+      if (hadFocus) d.querySelector(":scope > summary")?.focus();
     });
   });
 })();

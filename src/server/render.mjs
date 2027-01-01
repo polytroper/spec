@@ -14,6 +14,7 @@ import {
 import {
   BASE_SPEC_CLIENT_JS,
   FLEET_FILTER_JS,
+  FOOTER_DRAWERS_CLIENT_JS,
   KB_CLIENT_JS,
   MODE_TOGGLE_CLIENT_JS,
   SETUP_CLIENT_JS,
@@ -105,6 +106,7 @@ function renderShell({
   const scripts = [
     body.includes("data-nav-toggle") ? TOPBAR_CLIENT_JS : "",
     body.includes("data-indium-mode-toggle") ? MODE_TOGGLE_CLIENT_JS : "",
+    body.includes("site-footer") && body.includes("dev-drawer") ? FOOTER_DRAWERS_CLIENT_JS : "",
     script,
   ].filter(Boolean).join("\n")
   const scriptTag = scripts ? `<script>${scripts}</script>` : ""
@@ -766,8 +768,28 @@ export function renderKbHtml({
   })
 }
 
+function renderSetupRepoListHtml(repos) {
+  if (!Array.isArray(repos)) {
+    return `<p class="in-empty empty-state">Loading repositories...</p>`
+  }
+  if (!repos.length) {
+    return `<p class="in-empty empty-state">No git repositories discovered in configured scan directories.</p>`
+  }
+  return repos
+    .map(r => {
+      const ownChip =
+        r.ownership === "hackclub" ? "in-chip--warn pill--custom" : "in-chip--info pill--info"
+      const regBadge = r.registered
+        ? `<span class="in-chip in-chip--ok pill pill--ok">registered</span>`
+        : ""
+      return `<button type="button" class="in-btn in-btn--select repo-item" aria-pressed="false" data-repo-root="${escapeAttr(r.repoRoot)}"><div class="repo-item__top"><span>${escapeHtml(r.name)}</span><span class="in-chip ${ownChip} pill">${escapeHtml(r.ownership)}</span></div><div class="repo-item__meta in-mono in-muted"><span>stack: ${escapeHtml(r.stack)}</span><span>docs: ${escapeHtml(String(r.docsCount ?? 0))}</span><span>ai guides: ${escapeHtml(String(r.aiGuidesCount ?? 0))}</span>${regBadge}</div></button>`
+    })
+    .join("")
+}
+
 export function renderSetupHtml({
   scanDirs = [],
+  repos = null,
   toolsCatalog = [],
   theme,
   auth = null,
@@ -818,8 +840,8 @@ export function renderSetupHtml({
     <section class="in-panel panel">
       <div id="panel-discover">
         <h2 class="in-heading">Discovered repositories</h2>
-        <div id="repo-list" class="repo-list">
-          <p class="in-empty empty-state">Loading repositories...</p>
+        <div id="repo-list" class="repo-list"${Array.isArray(repos) ? ' data-ssr-repos="1"' : ""}>
+          ${renderSetupRepoListHtml(repos)}
         </div>
       </div>
 
