@@ -4,17 +4,17 @@
     "auth": {
       "path": "vendor/auth",
       "repoUrl": "https://github.com/polytroper/auth.git",
-      "commit": "60c69e052e8d369d3090d0ad6755c96089bad021"
+      "commit": "292a71a5d46cd1aa92e4037d7a404892af7b1ce1"
     },
     "dash": {
       "path": "vendor/dash",
       "repoUrl": "https://github.com/polytroper/dash.git",
-      "commit": "496e56fa21227ddbfd938bd2929182a34539ab2e"
+      "commit": "64ba5075a2aa6603ba4caa75691b0c5a4a8bee99"
     },
     "design": {
       "path": "vendor/design",
       "repoUrl": "https://github.com/polytroper/design.git",
-      "commit": "5e1143210d6cf91c9b3a14bfcf0dcdc0121d25d5"
+      "commit": "2cd2313b38df76aa32c33581454a6dd51315b701"
     }
   }
 }
