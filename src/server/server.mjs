@@ -848,10 +848,16 @@ export function createSpecServer({
         res.end("Method Not Allowed\n")
         return
       }
+      let repos = null
+      try {
+        repos = discoverRepos(scanDirs, activeProjects)
+      } catch {
+        repos = null
+      }
       sendText(
         res,
         200,
-        renderSetupHtml({ scanDirs, toolsCatalog: listToolsCatalog(), theme, auth, toolkitLinks: resolvedToolkitLinks, mode: activeMode, designAssetsBase, specRoot: selfRoot }),
+        renderSetupHtml({ scanDirs, repos, toolsCatalog: listToolsCatalog(), theme, auth, toolkitLinks: resolvedToolkitLinks, mode: activeMode, designAssetsBase, specRoot: selfRoot }),
         "text/html; charset=utf-8",
         { headOnly, authActive }
       )
