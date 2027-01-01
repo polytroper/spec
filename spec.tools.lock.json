@@ -9,7 +9,7 @@
     "dash": {
       "path": "vendor/dash",
       "repoUrl": "https://github.com/polytroper/dash.git",
-      "commit": "baf51e658fab9306c177d6b0cf957ef5a34ff99f"
+      "commit": "a474d1f338d16407068d0c517a75505941609ab4"
     },
     "design": {
       "path": "vendor/design",
