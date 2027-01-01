@@ -588,7 +588,7 @@ test("--migrate-submodules preserves on-disk files and vendor/javascript/, remov
 })
 
 test("pre-commit hook blocks .gitmodules and mode 160000 gitlinks, chains pre-commit.local, and ensureVendorToolGitignore tracks future lockfile tools", () => {
-  const hookEnv = { ...hookEnv, SPEC_ALLOW_SUBMODULES: "" }
+  const hookEnv = { ...process.env, SPEC_ALLOW_SUBMODULES: "" }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "spec-precommit-test-"))
   try {
     git(["init", "-b", "main"], dir, hookEnv)
