@@ -7,6 +7,11 @@ export const KB_CLIENT_JS = `(() => {
   const basePath = (root.dataset.basePath || "").replace(/\\/+$/, "");
   const listUrl = basePath + "/comments.json";
   const postUrl = basePath + "/comments";
+  const dashBase = (root.dataset.dashBase || "").replace(/\\/+$/, "");
+  const dashHandoffUrl = root.dataset.dashHandoff || "";
+  const dashProjectSlug = root.dataset.projectSlug || "";
+  const dashSourceApp = root.dataset.sourceApp || dashProjectSlug || "spec";
+  let dashAuthPromise = null;
   const filterInput = root.querySelector("[data-kb-filter]");
   const pageNoteBtn = root.querySelector("[data-kb-page-note]");
 
@@ -46,6 +51,31 @@ export const KB_CLIENT_JS = `(() => {
     } catch { /* leave empty state */ }
   }
 
+  function checkDashFeedbackAllowed() {
+    if (!dashBase && !dashHandoffUrl) return Promise.resolve({ allowed: false, csrfToken: null });
+    if (root.dataset.dashAuthorized === "1") {
+      return Promise.resolve({ allowed: true, csrfToken: null });
+    }
+    if (!dashBase) return Promise.resolve({ allowed: false, csrfToken: null });
+    if (!dashAuthPromise) {
+      dashAuthPromise = (async () => {
+        try {
+          const url = new URL(dashBase + "/api/widget/context", location.origin);
+          url.searchParams.set("sourceApp", dashSourceApp);
+          if (dashProjectSlug) url.searchParams.set("targetApp", dashProjectSlug);
+          const res = await fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } });
+          if (!res.ok) return { allowed: false, csrfToken: null };
+          const data = await res.json().catch(() => null);
+          const allowed = Boolean(data && data.ok && (data.targetAuthorized === true || data.canFeedback === true));
+          return { allowed, csrfToken: data && data.csrfToken ? data.csrfToken : null };
+        } catch {
+          return { allowed: false, csrfToken: null };
+        }
+      })();
+    }
+    return dashAuthPromise;
+  }
+
   function renderComments(comments) {
     if (content) {
       content.querySelectorAll("mark.kb-hl").forEach(m => m.replaceWith(...m.childNodes));
@@ -60,37 +90,52 @@ export const KB_CLIENT_JS = `(() => {
     const openCount = comments.filter(c => c.status === "open").length;
     const headCount = root.querySelector("[data-kb-open-count]");
     if (headCount) headCount.textContent = String(openCount);
-    list.replaceChildren(...comments.map(c => buildCard(c)));
+    const detachedIds = new Set();
     if (content) {
       comments.forEach(c => {
-        if (c.quote && c.status === "open") highlightQuote(content, c.quote, c.id);
+        const q = c.quote || (c.selector && c.selector.exact) || "";
+        if (q && c.status === "open") {
+          const ok = highlightQuote(content, c);
+          if (!ok && c.id) detachedIds.add(c.id);
+        }
       });
     }
+    list.replaceChildren(...comments.map(c => buildCard(c, detachedIds.has(c.id))));
   }
 
-  function buildCard(c) {
+  function buildCard(c, isDetached = false) {
     const el = document.createElement("div");
     const isResolved = c.status === "resolved";
-    el.className = "in-comment-card kb__comment kb__comment--" + (isResolved ? "resolved" : "open");
+    const quoteText = c.quote || (c.selector && c.selector.exact) || "";
+    el.className =
+      "in-comment-card kb__comment kb__comment--" +
+      (isResolved ? "resolved" : "open") +
+      (isDetached ? " kb__comment--detached" : "");
     el.dataset.id = c.id || "";
+    if (isDetached) el.dataset.detached = "true";
     const when = c.created_at ? new Date(c.created_at).toLocaleString() : "";
     const statusLabel = isResolved ? "resolved" : (c.heading ? c.heading : "open");
     const chipClass = isResolved ? "in-chip in-chip--ok" : "in-chip in-chip--warn";
-    const quoteHtml = c.quote ? '<blockquote class="in-callout kb__comment-quote"></blockquote>' : "";
+    const detachedChip = isDetached
+      ? '<span class="in-chip in-chip--warn kb__detached-chip" data-kb-detached>Detached</span>'
+      : "";
+    const quoteHtml = quoteText ? '<blockquote class="in-callout kb__comment-quote"></blockquote>' : "";
     const actionLabel = isResolved ? "Reopen" : "Resolve";
     const nextAction = isResolved ? "reopen" : "resolve";
+    const canHighlight = Boolean(quoteText && !isResolved && !isDetached);
     el.innerHTML =
       '<div class="in-section-head kb__comment-meta">' +
       '<span class="' + chipClass + '"><span class="in-signal-dot" aria-hidden="true"></span>' + esc(statusLabel) + "</span>" +
+      detachedChip +
       '<span class="in-mono in-muted">' + esc(when) + "</span>" +
       "</div>" +
       quoteHtml +
       '<p class="kb__comment-body"></p>' +
       '<div class="in-row kb__comment-actions">' +
       '<button type="button" class="in-btn in-btn--sm" data-action="' + nextAction + '">' + actionLabel + "</button>" +
-      (c.quote && !isResolved ? '<button type="button" class="in-btn in-btn--sm in-btn--ghost" data-action="jump">Highlight</button>' : "") +
+      (canHighlight ? '<button type="button" class="in-btn in-btn--sm in-btn--ghost" data-action="jump">Highlight</button>' : "") +
       "</div>";
-    if (c.quote) el.querySelector(".kb__comment-quote").textContent = c.quote;
+    if (quoteText) el.querySelector(".kb__comment-quote").textContent = quoteText;
     el.querySelector(".kb__comment-body").textContent = c.body || "";
 
     const actionBtn = el.querySelector('[data-action="' + nextAction + '"]');
@@ -111,7 +156,9 @@ export const KB_CLIENT_JS = `(() => {
         scrollToMark(c.id);
       });
     }
-    el.addEventListener("click", () => scrollToMark(c.id));
+    if (!isDetached) {
+      el.addEventListener("click", () => scrollToMark(c.id));
+    }
     return el;
   }
 
@@ -146,13 +193,36 @@ export const KB_CLIENT_JS = `(() => {
     return best ? { anchor: best.id, heading: best.textContent.trim() } : { anchor: null, heading: null };
   }
 
+  function computeQuoteContext(container, range) {
+    try {
+      const preRange = document.createRange();
+      preRange.selectNodeContents(container);
+      preRange.setEnd(range.startContainer, range.startOffset);
+      const rawPre = preRange.toString().replace(/\\s+/g, " ");
+      const prefix = rawPre.length > 48 ? rawPre.slice(-48) : rawPre;
+
+      const sufRange = document.createRange();
+      sufRange.selectNodeContents(container);
+      sufRange.setStart(range.endContainer, range.endOffset);
+      const rawSuf = sufRange.toString().replace(/\\s+/g, " ");
+      const suffix = rawSuf.length > 48 ? rawSuf.slice(0, 48) : rawSuf;
+
+      return { prefix: prefix.trim() ? prefix : null, suffix: suffix.trim() ? suffix : null };
+    } catch {
+      return { prefix: null, suffix: null };
+    }
+  }
+
   function onSelect() {
     if (!hasSelectionInside()) return hideButton();
     const sel = getSelection();
     const range = sel.getRangeAt(0);
     const info = nearestHeading(range.startContainer);
+    const ctx = computeQuoteContext(content, range);
     selectionSnap = {
       quote: sel.toString().trim(),
+      prefix: ctx.prefix,
+      suffix: ctx.suffix,
       anchor: info.anchor,
       heading: info.heading,
       rect: range.getBoundingClientRect(),
@@ -194,6 +264,8 @@ export const KB_CLIENT_JS = `(() => {
     hideButton();
     if (composerEl) composerEl.remove();
     const quote = snap?.quote || "";
+    const prefix = snap?.prefix || null;
+    const suffix = snap?.suffix || null;
     const anchor = snap?.anchor || null;
     const heading = snap?.heading || null;
     const box = composerEl = document.createElement("form");
@@ -206,8 +278,10 @@ export const KB_CLIENT_JS = `(() => {
       '<div class="kb__composer-row">' +
       '<span class="in-mono in-muted kb__composer-ctx">' + (heading ? esc(heading) : "Whole page") + "</span>" +
       '<span class="in-row"><button type="button" class="in-btn in-btn--sm in-btn--ghost" data-cancel>Cancel</button>' +
+      '<button type="button" class="in-btn in-btn--sm" data-send-dash hidden>Send to dash</button>' +
       '<button type="submit" class="in-btn in-btn--sm in-btn--submit">Comment</button></span>' +
-      "</div>";
+      "</div>" +
+      '<p class="in-mono in-muted kb__dash-status" data-dash-status hidden></p>';
     if (quote) {
       box.querySelector(".kb__composer-quote").textContent = quote.length > 220 ? quote.slice(0, 220) + "…" : quote;
     }
@@ -219,16 +293,78 @@ export const KB_CLIENT_JS = `(() => {
       document.body.appendChild(box);
     }
     const text = box.querySelector("textarea");
+    const dashBtn = box.querySelector("[data-send-dash]");
+    const dashStatus = box.querySelector("[data-dash-status]");
     text.focus();
     box.querySelector("[data-cancel]").addEventListener("click", closeComposer);
+    checkDashFeedbackAllowed().then(info => {
+      if (!info.allowed || !dashBtn || composerEl !== box) return;
+      dashBtn.hidden = false;
+      dashBtn.addEventListener("click", async () => {
+        const body = text.value.trim();
+        if (!body) return;
+        dashBtn.disabled = true;
+        dashStatus.hidden = false;
+        dashStatus.textContent = "Sending to dash…";
+        try {
+          const payload = {
+            path: docPath,
+            quote: quote || null,
+            prefix,
+            suffix,
+            anchor,
+            heading,
+            pageUrl: location.href,
+            sourceRoute: location.pathname + location.search,
+            body,
+          };
+          const targetUrl = dashHandoffUrl || (dashBase + "/api/feedback");
+          const headers = { "Content-Type": "application/json", Accept: "application/json" };
+          let reqBody = payload;
+          if (!dashHandoffUrl) {
+            if (info.csrfToken) headers["X-CSRF-Token"] = info.csrfToken;
+            reqBody = {
+              sourceApp: dashSourceApp,
+              targetApp: dashProjectSlug || dashSourceApp,
+              sourceUrl: location.href,
+              sourceRoute: location.pathname + location.search,
+              title: ("Spec feedback: " + docPath).slice(0, 120),
+              note: "Spec doc: " + docPath + (heading ? " § " + heading : "") + (quote ? "\\nQuote: " + quote : "") + "\\n\\n" + body,
+              category: "copy",
+            };
+          }
+          const res = await fetch(targetUrl, {
+            method: "POST",
+            credentials: "same-origin",
+            headers,
+            body: JSON.stringify(reqBody),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            dashStatus.textContent = data.error || "Could not send to dash.";
+            dashBtn.disabled = false;
+            return;
+          }
+          dashStatus.textContent = data.awaitingApproval === false ? "Sent to dash." : "Queued in dash for approval.";
+          text.value = "";
+          setTimeout(() => { if (composerEl === box) closeComposer(); }, 1000);
+        } catch {
+          dashStatus.textContent = "Dash request failed.";
+          dashBtn.disabled = false;
+        }
+      });
+    });
     box.addEventListener("submit", async e => {
       e.preventDefault();
       const body = text.value.trim();
       if (!body) return;
+      const selector = quote
+        ? { type: "TextQuoteSelector", exact: quote, ...(prefix ? { prefix } : {}), ...(suffix ? { suffix } : {}) }
+        : null;
       const res = await fetch(postUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ path: docPath, quote: quote || null, anchor, heading, body }),
+        body: JSON.stringify({ path: docPath, quote: quote || null, prefix, suffix, selector, anchor, heading, body }),
       });
       if (!res.ok) {
         alert("Could not save comment.");
@@ -247,13 +383,50 @@ export const KB_CLIENT_JS = `(() => {
     });
   }
 
-  function highlightQuote(container, quote, id) {
-    const needle = String(quote || "").replace(/\\s+/g, " ").trim();
-    if (!needle) return false;
-    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  function collectTextNodes(container, anchorId) {
     const nodes = [];
+    const inFooter = node => {
+      let cur = node.parentElement;
+      while (cur && cur !== container) {
+        if (cur.tagName === "FOOTER" && cur.classList.contains("kb-src")) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    };
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
     let n;
-    while ((n = walker.nextNode())) nodes.push(n);
+    if (anchorId) {
+      const head = document.getElementById(anchorId);
+      if (head && container.contains(head) && /^H[1-6]$/.test(head.tagName)) {
+        const level = Number(head.tagName.slice(1));
+        const sectionEls = [];
+        let cur = head;
+        while (cur) {
+          if (cur !== head && /^H[1-6]$/.test(cur.tagName) && Number(cur.tagName.slice(1)) <= level) {
+            break;
+          }
+          if (!(cur.tagName === "FOOTER" && cur.classList && cur.classList.contains("kb-src"))) {
+            sectionEls.push(cur);
+          }
+          cur = cur.nextElementSibling;
+        }
+        for (const el of sectionEls) {
+          const sw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          let sn;
+          while ((sn = sw.nextNode())) {
+            if (!inFooter(sn)) nodes.push(sn);
+          }
+        }
+        return nodes;
+      }
+    }
+    while ((n = walker.nextNode())) {
+      if (!inFooter(n)) nodes.push(n);
+    }
+    return nodes;
+  }
+
+  function buildNormalizedIndex(nodes) {
     let orig = "";
     const spans = nodes.map(node => {
       const start = orig.length;
@@ -275,10 +448,54 @@ export const KB_CLIENT_JS = `(() => {
         prevWs = false;
       }
     }
-    const k = norm.indexOf(needle);
-    if (k < 0) return false;
-    const from = map[k];
-    const to = map[k + needle.length - 1] + 1;
+    return { spans, norm, map };
+  }
+
+  function findMatchIndices(haystack, needle) {
+    const indices = [];
+    let idx = 0;
+    while ((idx = haystack.indexOf(needle, idx)) !== -1) {
+      indices.push(idx);
+      idx += 1;
+    }
+    return indices;
+  }
+
+  function disambiguateMatches(haystack, needle, indices, prefix, suffix) {
+    if (indices.length <= 1) return indices;
+    const normPre = prefix ? String(prefix).replace(/\\s+/g, " ").trim() : "";
+    const normSuf = suffix ? String(suffix).replace(/\\s+/g, " ").trim() : "";
+    if (!normPre && !normSuf) return indices;
+    const preOk = pos => {
+      if (!normPre) return true;
+      const before = haystack.slice(Math.max(0, pos - normPre.length - 4), pos).trimEnd();
+      return before.endsWith(normPre) || (normPre.length >= 6 && before.endsWith(normPre.slice(-Math.min(16, normPre.length))));
+    };
+    const sufOk = pos => {
+      if (!normSuf) return true;
+      const end = pos + needle.length;
+      const after = haystack.slice(end, end + normSuf.length + 4).trimStart();
+      return after.startsWith(normSuf) || (normSuf.length >= 6 && after.startsWith(normSuf.slice(0, Math.min(16, normSuf.length))));
+    };
+    if (normPre && normSuf) {
+      const both = indices.filter(p => preOk(p) && sufOk(p));
+      if (both.length === 1) return both;
+    }
+    if (normPre) {
+      const preOnly = indices.filter(preOk);
+      if (preOnly.length === 1) return preOnly;
+    }
+    if (normSuf) {
+      const sufOnly = indices.filter(sufOk);
+      if (sufOnly.length === 1) return sufOnly;
+    }
+    return indices;
+  }
+
+  function applyMarkRange(spans, map, startIdx, needleLen, id) {
+    const from = map[startIdx];
+    const to = map[startIdx + needleLen - 1] + 1;
+    let wrapped = false;
     for (const s of spans) {
       const a = Math.max(from, s.start);
       const b = Math.min(to, s.end);
@@ -289,9 +506,41 @@ export const KB_CLIENT_JS = `(() => {
       const mark = document.createElement("mark");
       mark.className = "kb-hl";
       mark.dataset.id = id;
-      try { r.surroundContents(mark); } catch { /* skip overlapping range */ }
+      try {
+        r.surroundContents(mark);
+        wrapped = true;
+      } catch { /* skip overlapping range */ }
     }
-    return true;
+    return wrapped;
+  }
+
+  function highlightQuote(container, comment) {
+    const rawQuote = typeof comment === "string" ? comment : (comment?.quote || comment?.selector?.exact || "");
+    const needle = String(rawQuote || "").replace(/\\s+/g, " ").trim();
+    if (!needle) return false;
+    const id = typeof comment === "string" ? "" : (comment?.id || "");
+    const anchor = typeof comment === "string" ? null : (comment?.anchor || null);
+    const prefix = typeof comment === "string" ? null : (comment?.prefix || comment?.selector?.prefix || null);
+    const suffix = typeof comment === "string" ? null : (comment?.suffix || comment?.selector?.suffix || null);
+
+    if (anchor) {
+      const secNodes = collectTextNodes(container, anchor);
+      if (secNodes.length) {
+        const sec = buildNormalizedIndex(secNodes);
+        const secMatches = disambiguateMatches(sec.norm, needle, findMatchIndices(sec.norm, needle), prefix, suffix);
+        if (secMatches.length === 1) {
+          return applyMarkRange(sec.spans, sec.map, secMatches[0], needle.length, id);
+        }
+        if (secMatches.length > 1) {
+          return false;
+        }
+      }
+    }
+
+    const doc = buildNormalizedIndex(collectTextNodes(container, null));
+    const docMatches = disambiguateMatches(doc.norm, needle, findMatchIndices(doc.norm, needle), prefix, suffix);
+    if (docMatches.length !== 1) return false;
+    return applyMarkRange(doc.spans, doc.map, docMatches[0], needle.length, id);
   }
 
   if (content) {

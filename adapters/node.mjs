@@ -15,6 +15,8 @@ export function createSpecMiddleware({
   autoSync = true,
   theme = null,
   designAssetsBase = undefined,
+  dashBase = undefined,
+  dashUrl = "",
 } = {}) {
   const absRoot = path.resolve(rootDir)
   const bp = String(basePath || "/~spec").replace(/\/+$/, "")
@@ -30,6 +32,8 @@ export function createSpecMiddleware({
     theme: theme || null,
     authActive: false,
     designAssetsBase,
+    dashBase,
+    dashUrl,
   })
 
   return function specMiddleware(req, res, next) {

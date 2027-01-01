@@ -334,30 +334,27 @@ export function discoverRepos(scanDirs = [], registeredProjects = []) {
 function renderManagedAgentsBlock({ name, tools, ownership, themePolicy }) {
   const toolList = tools.join(", ")
   const paletteLine = ownership === "hackclub"
-    ? "- Theme policy: `project-custom` (Hack Club repository; do not force personal design system)."
-    : `- Theme policy: \`${themePolicy}\` (personal repository; prefer \`polytroper/design\` via \`vendor/design\` when installed; supersedes deprecated \`polytroper/palette\`).`
+    ? "- Theme policy: `project-custom` (Hack Club repository; keep personal tools off this repo)."
+    : `- Theme policy: \`${themePolicy}\` (\`polytroper/design\` via \`vendor/design\`; supersedes \`polytroper/palette\`).`
   const authLine = ownership !== "hackclub" && tools.includes("auth")
-    ? "- Auth policy: use `auth` (`vendor/auth` / `auth.indy.rip`) for personal app authentication, Cloudflare Access env sync, OIDC, or forward-auth."
+    ? "- Auth: use `auth` (`vendor/auth` / `auth.indy.rip`) for origin verification, OIDC, or forward-auth."
     : null
   const dashLine = ownership !== "hackclub" && tools.includes("dash")
-    ? "- Fleet topbar & Feedback button: mount `/~dash` via `vendor/dash/adapters/node.mjs` and render the standard Indium `.in-topbar` controls (`Tools ▾` owner-only via `renderToolSwitcherHtml`, `Feedback` button + `widget.js` strictly gated via `checkFeedbackAuthorization` to owners or users explicitly authorized in `dash` for this app)."
+    ? "- Dash: mount `/~dash` (`vendor/dash/adapters/node.mjs`); gate `.in-topbar` `Feedback` strictly via `checkFeedbackAuthorization`."
     : null
   return [
     MANAGED_START,
-    `## spec Knowledgebase & Personal Tools (${name})`,
+    `## spec Knowledgebase & Tools (${name})`,
     "",
-    "- Read `docs/README.md`, `docs/engineering-principles.md`, `docs/ui-ux-principles.md`, and `docs/decisions/README.md` before changing a subsystem.",
-    "- Read the shared Base Standard Spec (`spec base` or `vendor/spec/docs/base-spec.md`) alongside this repo's `docs/`.",
-    "- Before changing a UI page, tab, or complex component, read its dedicated spec under `docs/ui/` (`## Purpose`, `## Expected User Interactions`, `## Decision Log`) and update it in the same change.",
-    "- Update relevant docs/ADRs in the same change as consequential behavior or architecture changes.",
-    "- Check `tmp/kb_comments.jsonl` for open human review notes from the KB UI.",
-    `- Enabled personal tools: \`${toolList}\`. Keep them up to date with \`./bin/spec-sync\` (cooldown-throttled, fail-open; lockfile bumps stay unstaged until committed or \`./bin/spec-sync --commit\`).`,
-    "- Dev server contract: honor `PORT` and `HOST`, serve cleanly from `/` with `/~spec/` mounted in dev, and respect `DEV_ALLOWED_HOSTS`, `X-Forwarded-Host`, and `X-Forwarded-Proto` so any reverse proxy can expose branch previews automatically.",
+    "- **Before editing:** run `spec context <file|route>` (or read `docs/base-spec.md` / `spec base`, relevant `docs/ui/` specs, `docs/decisions/README.md`, and open comments via `spec comments --status=open`).",
+    "- **While changing:** keep `docs/` and ADRs in sync; log UI decisions via `spec decide <doc> --decision=... --why=...`.",
+    "- **Before handoff:** run `spec check --base main` (advisory staleness warning; waive unchanged governed docs with commit trailer `Spec-Unchanged: <docPath> - <reason>`).",
+    `- **Tools:** \`${toolList}\` — sync via \`./bin/spec-sync\` (lockfile \`spec.tools.lock.json\`, depth-1 bare cache, fail-open). Dev server contract: honor \`PORT\`/\`HOST\`, serve \`/\` + \`/~spec/\`, respect \`DEV_ALLOWED_HOSTS\` & \`X-Forwarded-*\`.`,
     paletteLine,
     ...(authLine ? [authLine] : []),
     ...(dashLine ? [dashLine] : []),
     "- Always write \"Hack Club\" with that exact capitalization.",
-    "- **Clickable live deployment links at the bottom of replies:** End change/deploy replies with a **Live Links** section of real clickable Markdown hyperlinks (e.g. [https://app.indy.rip](https://app.indy.rip) — never backticked URLs or bare relative paths), top-level live URL first plus relevant sub-pages.",
+    "- End change/deploy replies with a **Live Links** section of clickable Markdown hyperlinks (top-level live URL first plus verified sub-pages).",
     MANAGED_END,
   ].join("\n")
 }

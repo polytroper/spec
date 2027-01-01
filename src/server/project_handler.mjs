@@ -14,6 +14,8 @@ import {
   safeDocPath,
   setCommentStatus,
 } from "../core/kb.mjs"
+import { DEFAULT_CONTEXT_MAX_BYTES, KB_SCHEMA_VERSION, resolveContext } from "../core/resolver.mjs"
+import { sanitizeHttpUrl } from "../core/tools.mjs"
 import {
   isExcludedFromFleetIcons,
   loadFleetIcons,
@@ -185,6 +187,40 @@ export function resolveEmbeddedDesignBase(project, { centralMode = false, specRo
   return "/~design"
 }
 
+export function isDashEligibleProject(project) {
+  if (!project) return false
+  const slug = String(project.slug || "").trim().toLowerCase()
+  return (
+    slug !== "manimator" &&
+    project.ownership !== "hackclub" &&
+    project.themePolicy !== "project-custom"
+  )
+}
+
+export function resolveEmbeddedDashBase(project, { centralMode = false, dashBase = undefined, dashUrl = "" } = {}) {
+  if (!isDashEligibleProject(project)) return null
+  if (dashBase !== undefined) {
+    return dashBase ? String(dashBase).replace(/\/+$/, "") : null
+  }
+  if (centralMode) {
+    return dashUrl ? "/~dash" : null
+  }
+  const repoRoot = project.repoRoot ? path.resolve(project.repoRoot) : null
+  if (!repoRoot) return null
+  const hasDashSignal =
+    (Array.isArray(project.tools) && project.tools.includes("dash")) ||
+    fs.existsSync(path.join(repoRoot, "dash.config.json"))
+  const adapterPath = path.join(repoRoot, "vendor/dash/adapters/node.mjs")
+  if (hasDashSignal && fs.existsSync(adapterPath)) {
+    return "/~dash"
+  }
+  return null
+}
+
+function resolveDashTargetBaseUrl(dashUrl) {
+  return sanitizeHttpUrl(dashUrl, { stripTrailingSlash: true })
+}
+
 export function createProjectSpecHandler({
   project,
   basePath = "/~spec",
@@ -196,9 +232,15 @@ export function createProjectSpecHandler({
   specRoot = SPEC_ROOT,
   toolkitLinks = [],
   designAssetsBase = undefined,
+  dashBase = undefined,
+  dashUrl = "",
+  fetchDash = fetch,
 } = {}) {
   const bp = String(basePath || "/~spec").replace(/\/+$/, "")
   const resolvedDesignBase = resolveEmbeddedDesignBase(project, { centralMode, specRoot, designAssetsBase })
+  const effectiveDashUrl = isDashEligibleProject(project) ? resolveDashTargetBaseUrl(dashUrl) : null
+  const resolvedDashBase = resolveEmbeddedDashBase(project, { centralMode, dashBase, dashUrl: effectiveDashUrl || "" })
+  const dashHandoffEnabled = Boolean(effectiveDashUrl && isDashEligibleProject(project))
   const resolvedTheme = theme || loadTheme(specRoot, { forceFallback: !resolvedDesignBase })
   const allowFleetIcons = centralMode || !isExcludedFromFleetIcons(project)
   const repoRoot = project?.repoRoot || null
@@ -259,6 +301,9 @@ export function createProjectSpecHandler({
           anchor: body.anchor,
           heading: body.heading,
           quote: body.quote,
+          prefix: body.prefix,
+          suffix: body.suffix,
+          selector: body.selector,
           body: body.body,
           author: auth?.email || null,
         })
@@ -266,6 +311,159 @@ export function createProjectSpecHandler({
       } catch (err) {
         sendJson(res, err?.status || 400, { error: err?.message || "Bad request" }, { authActive })
       }
+      return true
+    }
+
+    // Role-split feedback handoff -> dash intake (personal repos with dash only)
+    if (decodedRel === "/feedback" && method === "POST") {
+      if (!dashHandoffEnabled || !effectiveDashUrl) {
+        sendJson(res, 404, { ok: false, error: "Dash feedback intake is not configured for this project" }, { authActive })
+        return true
+      }
+      if (!isSameOriginRequest(req)) {
+        sendJson(res, 403, { ok: false, error: "Cross-origin request rejected" }, { authActive })
+        return true
+      }
+      let body
+      try {
+        body = await readJsonBody(req)
+      } catch (err) {
+        sendJson(res, err?.status || 400, { ok: false, error: err?.message || "Invalid JSON body" }, { authActive })
+        return true
+      }
+      const noteBody = String(body.body ?? body.note ?? "").trim().slice(0, 5000)
+      if (!noteBody) {
+        sendJson(res, 400, { ok: false, error: "Feedback body is required" }, { authActive })
+        return true
+      }
+      const safeRel = safeDocPath(project.docsRoot, body.path) || String(body.path || "README.md").trim().slice(0, 240)
+      const docFile = `${project.docsDir}/${safeRel}`
+      const anchor = body.anchor ? String(body.anchor).trim().slice(0, 200) : null
+      const heading = body.heading ? String(body.heading).trim().slice(0, 240) : null
+      const rawQuote = body.quote ?? body.selector?.exact ?? ""
+      const quote = rawQuote ? String(rawQuote).trim().slice(0, 2000) : ""
+      const rawPrefix = body.prefix ?? body.selector?.prefix ?? ""
+      const rawSuffix = body.suffix ?? body.selector?.suffix ?? ""
+      const prefix = quote && rawPrefix ? String(rawPrefix).replace(/\s+/g, " ").slice(-64) : ""
+      const suffix = quote && rawSuffix ? String(rawSuffix).replace(/\s+/g, " ").slice(0, 64) : ""
+      const pageUrl = sanitizeHttpUrl(body.pageUrl || body.sourceUrl || "")
+      const sourceRoute = String(body.sourceRoute || (pageUrl ? new URL(pageUrl).pathname : `${bp}/`)).trim().slice(0, 240)
+      const sourceApp = centralMode ? "spec" : project.slug
+      const selector = quote
+        ? {
+            type: "TextQuoteSelector",
+            exact: quote,
+            ...(prefix ? { prefix } : {}),
+            ...(suffix ? { suffix } : {}),
+          }
+        : null
+      const specContext = {
+        docPath: docFile,
+        anchor,
+        heading,
+        pageUrl,
+        ...(selector ? { selector } : {}),
+      }
+
+      const fwdHeaders = {}
+      if (typeof req.headers.cookie === "string" && req.headers.cookie) {
+        fwdHeaders.cookie = req.headers.cookie
+      }
+      if (typeof req.headers.authorization === "string" && req.headers.authorization) {
+        fwdHeaders.authorization = req.headers.authorization
+      }
+      if (typeof req.headers["x-forwarded-host"] === "string" && req.headers["x-forwarded-host"]) {
+        fwdHeaders["x-forwarded-host"] = req.headers["x-forwarded-host"]
+      } else if (typeof req.headers.host === "string" && req.headers.host) {
+        fwdHeaders["x-forwarded-host"] = req.headers.host
+      }
+      fwdHeaders["x-dash-source-app"] = sourceApp
+
+      let ctxRes
+      let ctxData = null
+      try {
+        const ctxUrl = `${effectiveDashUrl}/api/widget/context?sourceApp=${encodeURIComponent(sourceApp)}&targetApp=${encodeURIComponent(project.slug)}`
+        ctxRes = await fetchDash(ctxUrl, {
+          method: "GET",
+          headers: fwdHeaders,
+          signal: AbortSignal.timeout(4000),
+        })
+        ctxData = await ctxRes.json().catch(() => null)
+      } catch {
+        sendJson(res, 502, { ok: false, error: "Dash service unreachable" }, { authActive })
+        return true
+      }
+      if (!ctxRes.ok) {
+        const st = ctxRes.status === 401 ? 401 : ctxRes.status === 403 ? 403 : 502
+        sendJson(res, st, { ok: false, error: ctxData?.error || (st === 401 ? "Authentication required" : "Dash authorization check failed") }, { authActive })
+        return true
+      }
+      if (!ctxData?.ok || (!ctxData.targetAuthorized && !ctxData.canFeedback)) {
+        sendJson(res, 403, { ok: false, error: "Forbidden — not authorized to submit feedback for this app" }, { authActive })
+        return true
+      }
+
+      const noteLines = [
+        `Spec doc: ${docFile}${heading ? ` § ${heading}` : ""}${anchor ? ` (anchor: ${anchor})` : ""}`,
+        ...(pageUrl ? [`Page: ${pageUrl}`] : []),
+        ...(quote ? [`Quote: "${quote}"`] : []),
+        ...(prefix ? [`Prefix: "${prefix}"`] : []),
+        ...(suffix ? [`Suffix: "${suffix}"`] : []),
+        "",
+        noteBody,
+      ]
+      const dashOrigin = new URL(effectiveDashUrl).origin
+      let fbRes
+      let fbData = null
+      try {
+        fbRes = await fetchDash(`${effectiveDashUrl}/api/feedback`, {
+          method: "POST",
+          headers: {
+            ...fwdHeaders,
+            "Content-Type": "application/json",
+            Origin: dashOrigin,
+            ...(ctxData.csrfToken ? { "X-CSRF-Token": ctxData.csrfToken } : {}),
+          },
+          body: JSON.stringify({
+            sourceApp,
+            targetApp: project.slug,
+            sourceUrl: pageUrl,
+            sourceRoute,
+            title: `Spec feedback: ${docFile}`.slice(0, 120),
+            note: noteLines.join("\n"),
+            category: "copy",
+            annotations: quote
+              ? [{ kind: "element", selector: anchor || docFile, tag: "quote", text: quote.slice(0, 240), note: noteBody.slice(0, 400), rect: { x: 0, y: 0, width: 0, height: 0 }, viewport: { width: 0, height: 0 } }]
+              : [],
+            specContext,
+          }),
+          signal: AbortSignal.timeout(8000),
+        })
+        fbData = await fbRes.json().catch(() => null)
+      } catch {
+        sendJson(res, 502, { ok: false, error: "Dash feedback intake unreachable" }, { authActive })
+        return true
+      }
+      if (!fbRes.ok) {
+        sendJson(res, fbRes.status >= 400 && fbRes.status < 600 ? fbRes.status : 502, { ok: false, error: fbData?.error || "Dash feedback intake rejected request" }, { authActive })
+        return true
+      }
+      const dashItem = fbData?.item || {}
+      const itemStatus = dashItem.status || "pending_approval"
+      sendJson(
+        res,
+        201,
+        {
+          ok: true,
+          handoff: "dash",
+          targetApp: project.slug,
+          status: itemStatus,
+          awaitingApproval: itemStatus === "pending_approval",
+          item: dashItem,
+          specContext,
+        },
+        { authActive }
+      )
       return true
     }
 
@@ -315,6 +513,37 @@ export function createProjectSpecHandler({
     }
     if (decodedRel === "/index.json") {
       sendJson(res, 200, buildKbIndex(project, { basePath: bp, centralMode }), { headOnly, authActive })
+      return true
+    }
+    if (decodedRel === "/context.json") {
+      const files = urlObj.searchParams.getAll("file").filter(Boolean)
+      const routes = urlObj.searchParams.getAll("route").filter(Boolean)
+      const base = urlObj.searchParams.get("base") || null
+      const head = urlObj.searchParams.get("head") || "HEAD"
+      const rawMaxBytes = urlObj.searchParams.get("maxBytes") || urlObj.searchParams.get("max_bytes")
+      const maxBytes = rawMaxBytes !== null && rawMaxBytes !== "" ? Number(rawMaxBytes) : DEFAULT_CONTEXT_MAX_BYTES
+      const redactComments = Boolean(
+        project.ownership === "hackclub" ||
+        project.themePolicy === "project-custom" ||
+        !authActive
+      )
+      try {
+        const bundle = resolveContext(project, {
+          files,
+          routes,
+          base,
+          head,
+          maxBytes,
+          basePath: bp,
+          baseSpecFile,
+          specRoot,
+          redactComments,
+        })
+        sendJson(res, 200, bundle, { headOnly, authActive })
+      } catch (err) {
+        const status = err?.status || (err?.exitCode === 2 ? 400 : 400)
+        sendJson(res, status, { ok: false, schemaVersion: KB_SCHEMA_VERSION, error: err?.message || "Bad context query" }, { headOnly, authActive })
+      }
       return true
     }
     if (decodedRel === "/llms.txt") {
@@ -387,6 +616,9 @@ export function createProjectSpecHandler({
           toolkitLinks,
           mode: activeMode,
           designAssetsBase: resolvedDesignBase,
+          dashBase: resolvedDashBase,
+          dashHandoffEnabled,
+          authActive,
           faviconHref,
           specRoot,
         }),
@@ -436,6 +668,9 @@ export function createProjectSpecHandler({
         toolkitLinks,
         mode: activeMode,
         designAssetsBase: resolvedDesignBase,
+        dashBase: resolvedDashBase,
+        dashHandoffEnabled,
+        authActive,
         faviconHref,
         specRoot,
       }),

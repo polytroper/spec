@@ -9,7 +9,7 @@ import {
   safeReadJson,
 } from "./env.mjs"
 import { detectOwnership } from "./git.mjs"
-import { BRIDGE_TOOL_IDS, sanitizeHttpUrl } from "./tools.mjs"
+import { BRIDGE_TOOL_IDS, resolveEffectiveProjectTools, sanitizeHttpUrl } from "./tools.mjs"
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/
 export const RESERVED_SLUGS = new Set([
@@ -59,13 +59,29 @@ export function normalizeProject(entry, { defaultRoot = SPEC_ROOT } = {}) {
     (ownership === "hackclub" ? "project-custom" : "polytroper-design")
   const docsDirRel = String(merged.docsDir || "docs").replace(/^\/+/, "")
   const commentsFileRel = String(merged.commentsFile || "tmp/kb_comments.jsonl").replace(/^\/+/, "")
+  const explicitCommentsFile = Boolean(
+    (entry?.commentsFile && entry.commentsFile !== "tmp/kb_comments.jsonl") ||
+    (!entry?.commentsFile && localCfg?.commentsFile && localCfg.commentsFile !== "tmp/kb_comments.jsonl")
+  )
   const docsRoot = path.resolve(repoRoot, docsDirRel)
   const commentsPath = path.resolve(repoRoot, commentsFileRel)
-  const tools = Array.isArray(merged.tools)
-    ? [...new Set(merged.tools.map(t => String(t).trim().toLowerCase()).filter(Boolean))]
-    : ownership === "hackclub"
-      ? ["spec"]
-      : ["spec", "audit", "design", "auth"]
+  const toolUrls =
+    merged.toolUrls && typeof merged.toolUrls === "object"
+      ? Object.fromEntries(
+          BRIDGE_TOOL_IDS.map(id => [id, sanitizeHttpUrl(merged.toolUrls[id])]).filter(([, href]) => Boolean(href))
+        )
+      : null
+  const hasExplicitEntryTools = Array.isArray(entry?.tools)
+  const tools = resolveEffectiveProjectTools(
+    {
+      ownership,
+      themePolicy,
+      repoRoot,
+      tools: Array.isArray(merged.tools) ? merged.tools : null,
+      toolUrls,
+    },
+    { explicitTools: hasExplicitEntryTools }
+  )
   const cooldownSec = Number(merged.sync?.cooldownSec ?? DEFAULT_COOLDOWN_SEC)
   const dev =
     merged.dev && typeof merged.dev === "object"
@@ -85,13 +101,6 @@ export function normalizeProject(entry, { defaultRoot = SPEC_ROOT } = {}) {
         }
       : null
 
-  const toolUrls =
-    merged.toolUrls && typeof merged.toolUrls === "object"
-      ? Object.fromEntries(
-          BRIDGE_TOOL_IDS.map(id => [id, sanitizeHttpUrl(merged.toolUrls[id])]).filter(([, href]) => Boolean(href))
-        )
-      : null
-
   return {
     slug,
     name: String(merged.name || slug),
@@ -101,6 +110,7 @@ export function normalizeProject(entry, { defaultRoot = SPEC_ROOT } = {}) {
     docsRoot,
     commentsFile: commentsFileRel,
     commentsPath,
+    explicitCommentsFile,
     origin: detected.origin,
     ownership,
     themePolicy,

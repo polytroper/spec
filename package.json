@@ -4,6 +4,17 @@
   "description": "Wiki-style knowledgebase for AI and human consumption with /~spec/ dual-serving and personal tool auto-sync",
   "type": "module",
   "private": true,
+  "main": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./kb": "./src/core/kb.mjs",
+    "./resolver": "./src/core/resolver.mjs",
+    "./adapters/node.mjs": "./adapters/node.mjs",
+    "./adapters/vite.mjs": "./adapters/vite.mjs",
+    "./adapters/*": "./adapters/*",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
   "engines": {
     "node": ">=22.0.0"
   },

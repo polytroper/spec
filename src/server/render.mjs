@@ -501,6 +501,9 @@ export function renderKbHtml({
   toolkitLinks = [],
   mode = "dark",
   designAssetsBase = null,
+  dashBase = null,
+  dashHandoffEnabled = false,
+  authActive = false,
   faviconHref = undefined,
   specRoot = SPEC_ROOT,
 }) {
@@ -605,6 +608,7 @@ export function renderKbHtml({
   const devLinks = [
     ...(currentPath ? [{ href: `${bp}/raw/${currentPath}`, label: "raw markdown" }] : []),
     { href: `${bp}/index.json`, label: "index.json" },
+    { href: `${bp}/context.json?file=${encodeURIComponent(`${project.docsDir}/${currentPath || "README.md"}`)}`, label: "context.json" },
     { href: `${bp}/llms.txt`, label: "llms.txt" },
     { href: `${bp}/comments.json`, label: "comments.json" },
     { href: centralMode ? "/base.md" : `${bp}/base.md`, label: "base.md" },
@@ -688,6 +692,19 @@ export function renderKbHtml({
           : { label: "spec", sep: "·", slug: "spec", ownership: "personal" })
 
   const showFeedback = Boolean(centralMode && auth?.canFeedback)
+  const isDashEligible = !isExcludedFromFleetIcons(project)
+  const exposeDashAttrs = Boolean(
+    isDashEligible &&
+    dashBase &&
+    (!centralMode || !authActive || auth?.canProjectFeedback)
+  )
+  const dashAttrs = exposeDashAttrs
+    ? ` data-dash-base="${escapeAttr(dashBase)}" data-project-slug="${escapeAttr(project.slug)}" data-source-app="${escapeAttr(centralMode ? "spec" : project.slug)}"${
+        dashHandoffEnabled
+          ? ` data-dash-handoff="${escapeAttr(`${bp}/feedback`)}" data-dash-authorized="${auth?.canProjectFeedback ? "1" : "0"}"`
+          : ""
+      }`
+    : ""
   const body = `${renderTopbar({
     brandHref,
     brandLabel,
@@ -703,7 +720,7 @@ export function renderKbHtml({
     specRoot,
     repoRoot,
   })}
-<div class="in-body kb-shell" data-kb-root data-doc-path="${escapeAttr(currentPath || "README.md")}" data-base-path="${escapeAttr(bp)}">
+<div class="in-body kb-shell" data-kb-root data-doc-path="${escapeAttr(currentPath || "README.md")}" data-base-path="${escapeAttr(bp)}"${dashAttrs}>
   <aside class="in-panel kb__nav" data-kb-nav>
     <div class="kb__nav-bar">
       <button type="button" class="in-btn kb__nav-toggle" aria-expanded="false" aria-controls="kb-nav-panel" data-kb-nav-toggle>

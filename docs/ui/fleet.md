@@ -11,7 +11,7 @@ Serve as the fast, scannable launchpad across every registered repository's know
 
 ## Expected User Interactions
 
-- Scan project cards showing name, concise description, a compact passive metadata row (`.card__meta`) with ownership pill (`personal` / `hackclub`) and unlinked tool tags (`spec`, `dash`, legacy `palette`), a dedicated interactive tool-links row (`.card__tools`, omitted when empty) with uniform bordered `.tool-link` bridge buttons (`audit`, `design`, `auth`), doc count or open-comment warning badge, and optional live dev-preview links (`SPEC_DEV_ROUTES_FILE`).
+- Scan project cards showing name, concise description, a compact passive metadata row (`.card__meta`) with ownership pill (`personal` / `hackclub`) and unlinked tool tags (`spec`, legacy `palette`), a dedicated interactive tool-links row (`.card__tools`, omitted when empty) with uniform bordered `.tool-link` bridge buttons (`audit`, `design`, `auth`, `dash`, `sims`, `explain` on personal repos only), doc count or open-comment warning badge, and optional live dev-preview links (`SPEC_DEV_ROUTES_FILE`).
 - Filter cards live via `#fleet-filter` (matches project name, description, ownership, or tool tags).
 - Click the single primary **Open knowledgebase** button on each card to open `/<slug>/` (using `aria-describedby` pointing to the card's unique `<h3>` heading alongside `<article aria-labelledby>`), or click an `audit`, `design`, or `auth` bridge chip to jump to that tool's dashboard/console/fallback destination (with descriptive `aria-label` names).
 - Open **Base spec** (`/base`) or **+ Setup** (`/setup`) from the sticky topbar (zero duplicates in the hero); when `SPEC_TOOLKIT_LINKS` is configured, jump to sibling tools from the **Tools** dropdown menu; when signed in via OIDC, use **Sign out** (`POST /~auth/logout`) in the topbar.
@@ -40,6 +40,7 @@ Serve as the fast, scannable launchpad across every registered repository's know
 - **2027-01-01:** Render the `<= 640px` expanded mobile `Menu` (`#topbar-nav`) as an anchored `position: absolute` overlay dropdown (`--in-raised`, `--in-control-border`, `z-index: 60`) across `/` and all collapsible topbar routes so opening `Menu` never shifts page content (`fb_7627f4bdb530391e`).
 - **2027-01-01:** Render `.site-footer .dev-drawer` panels (`Runtime`, `Endpoints`) as anchored, right-aligned upward popovers (`position: absolute; right: 0; bottom: calc(100% + 0.5rem)`) above `640px` with mutual exclusion and Escape/outside-click dismissal so summary triggers stay fixed in place with zero sideways jump on expand, falling back to full-width in-flow stacking at `<= 640px` (`fb_dad5a7cee6304e97`).
 - **2027-01-01:** Split home project card metadata badges (`.card__meta`) and interactive bordered tool bridge buttons (`.card__tools`, omitted when empty) into two dedicated flex-wrap rows so flat ~20px passive chips and tall 36px/44px interactive controls never mix heights or wrap jaggedly on narrow 360px viewports (`fb_69389797904f54e3`).
+- **2027-01-01:** Extend the fleet tool bridge catalog with `dash`, `sims`, and `explain` for personal projects (merging `spec.tools.lock.json` and `toolUrls`) while isolating Hack Club repos to `spec` only ([ADR-0015](../decisions/0015-reverse-index-resolver-and-knowledge-contract.md)).
 
 ## Screenshots
 

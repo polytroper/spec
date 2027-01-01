@@ -76,16 +76,38 @@ export const PERSONAL_TOOLS = {
     defaultHackClub: false,
     description: "Centralized multi-app vital dashboard, dev-deployment feedback overlay, and T3 work queue bridge.",
   },
+  sims: {
+    id: "sims",
+    name: "sims",
+    repoUrl: "https://github.com/polytroper/sims.git",
+    submodulePath: "vendor/sims",
+    visibility: "private",
+    defaultPersonal: false,
+    defaultHackClub: false,
+    description: "Simulated user evaluation harness, Professor Council reviews, and synthetic UX runs.",
+  },
+  explain: {
+    id: "explain",
+    name: "explain",
+    repoUrl: "https://github.com/polytroper/explain.git",
+    submodulePath: "vendor/explain",
+    visibility: "private",
+    defaultPersonal: false,
+    defaultHackClub: false,
+    description: "Product explainer, landing-page narrative, and overview video studio.",
+  },
 }
 
 export const PERSONAL_TOOL_IDS = Object.keys(PERSONAL_TOOLS)
-export const BRIDGE_TOOL_IDS = ["audit", "design", "auth"]
+export const BRIDGE_TOOL_IDS = ["audit", "design", "auth", "dash", "sims", "explain"]
 export const VENDOR_TOOL_GITIGNORE_LINES = [
   "/vendor/spec/",
   "/vendor/audit/",
   "/vendor/design/",
   "/vendor/auth/",
   "/vendor/dash/",
+  "/vendor/sims/",
+  "/vendor/explain/",
   "/vendor/palette/",
 ]
 export const MANAGED_VENDOR_PATHS = new Set(Object.values(PERSONAL_TOOLS).map(t => t.submodulePath))
@@ -120,7 +142,7 @@ function deriveSiblingOrigin(anchorUrl, toolId) {
   } catch {
     return null
   }
-  const m = /^(?:spec|audit|design|auth)\.(.+\..+)$/i.exec(u.hostname)
+  const m = /^(?:spec|audit|design|auth|dash|sims|explain)\.(.+\..+)$/i.exec(u.hostname)
   if (!m) return null
   const port = u.port ? `:${u.port}` : ""
   return `${u.protocol}//${toolId}.${m[1].toLowerCase()}${port}`
@@ -128,7 +150,7 @@ function deriveSiblingOrigin(anchorUrl, toolId) {
 
 export function resolveToolBaseUrls({ env = process.env, authConfig = null, toolUrls = null } = {}) {
   const safeEnv = env && typeof env === "object" ? env : {}
-  const resolved = { audit: null, design: null, auth: null }
+  const resolved = { audit: null, design: null, auth: null, dash: null, sims: null, explain: null }
   const locked = new Set()
 
   if (toolUrls && typeof toolUrls === "object") {
@@ -179,7 +201,46 @@ export function resolveToolBaseUrls({ env = process.env, authConfig = null, tool
     resolved.auth = authBase
   }
 
-  const anchors = [publicUrl, resolved.auth, resolved.audit, resolved.design].filter(Boolean)
+  if (!locked.has("dash")) {
+    let dashBase = sanitizeHttpUrl(
+      safeEnv.SPEC_DASH_PUBLIC_URL || safeEnv.SPEC_DASH_URL || safeEnv.DASH_PUBLIC_URL,
+      { stripTrailingSlash: true }
+    )
+    if (!dashBase) {
+      const cand = sanitizeHttpUrl(authConfig?.dashUrl, { stripTrailingSlash: true })
+      if (cand) {
+        const loopback = isLoopbackHost(new URL(cand).hostname)
+        if (!loopback || !hasNonLoopbackPublicUrl) {
+          dashBase = cand
+        }
+      }
+    }
+    resolved.dash = dashBase
+  }
+
+  if (!locked.has("sims")) {
+    resolved.sims = sanitizeHttpUrl(
+      safeEnv.SPEC_SIMS_PUBLIC_URL || safeEnv.SPEC_SIMS_URL || safeEnv.SIMS_PUBLIC_URL,
+      { stripTrailingSlash: true }
+    )
+  }
+
+  if (!locked.has("explain")) {
+    resolved.explain = sanitizeHttpUrl(
+      safeEnv.SPEC_EXPLAIN_PUBLIC_URL || safeEnv.SPEC_EXPLAIN_URL || safeEnv.EXPLAIN_PUBLIC_URL,
+      { stripTrailingSlash: true }
+    )
+  }
+
+  const anchors = [
+    publicUrl,
+    resolved.auth,
+    resolved.audit,
+    resolved.design,
+    resolved.dash,
+    resolved.sims,
+    resolved.explain,
+  ].filter(Boolean)
   for (const id of BRIDGE_TOOL_IDS) {
     if (locked.has(id) || resolved[id]) continue
     for (const anchor of anchors) {
@@ -194,9 +255,79 @@ export function resolveToolBaseUrls({ env = process.env, authConfig = null, tool
   return resolved
 }
 
+export function resolveEffectiveProjectTools(project, { explicitTools = false } = {}) {
+  const ownership = project?.ownership === "hackclub" ? "hackclub" : "personal"
+  const themePolicy = String(project?.themePolicy || (ownership === "hackclub" ? "project-custom" : "polytroper-design"))
+  const isHackClub = ownership === "hackclub" || themePolicy === "project-custom"
+  const rawTools = Array.isArray(project?.tools)
+    ? [...new Set(project.tools.map(t => String(t || "").trim().toLowerCase()).filter(Boolean))]
+    : null
+
+  if (isHackClub) {
+    const base = rawTools || ["spec"]
+    const filtered = base.filter(id => PERSONAL_TOOLS[id]?.visibility !== "private")
+    return filtered.length ? filtered : ["spec"]
+  }
+
+  if (explicitTools && rawTools) {
+    return rawTools
+  }
+
+  const merged = new Set(rawTools || ["spec", "audit", "design", "auth"])
+  if (project?.repoRoot) {
+    const lock = readToolsLock(project.repoRoot)
+    if (lock?.tools && typeof lock.tools === "object") {
+      for (const id of Object.keys(lock.tools)) {
+        const clean = String(id || "").trim().toLowerCase()
+        if (PERSONAL_TOOLS[clean] || BRIDGE_TOOL_IDS.includes(clean)) {
+          merged.add(clean)
+        }
+      }
+    }
+  }
+  if (project?.toolUrls && typeof project.toolUrls === "object") {
+    for (const [id, url] of Object.entries(project.toolUrls)) {
+      const clean = String(id || "").trim().toLowerCase()
+      if ((PERSONAL_TOOLS[clean] || BRIDGE_TOOL_IDS.includes(clean)) && sanitizeHttpUrl(url)) {
+        merged.add(clean)
+      }
+    }
+  }
+  const ordered = [...merged]
+  const specIdx = ordered.indexOf("spec")
+  if (specIdx > 0) {
+    ordered.splice(specIdx, 1)
+    ordered.unshift("spec")
+  }
+  return ordered
+}
+
+function toolBridgeAriaLabel(id, name, { self = false } = {}) {
+  if (id === "audit") {
+    return self ? "Open audit console (opens in new tab)" : `Open audit dashboard for ${name} (opens in new tab)`
+  }
+  if (id === "design") {
+    return self ? "Open design system console (opens in new tab)" : `Open design system console for ${name} (opens in new tab)`
+  }
+  if (id === "auth") {
+    return self ? "Open auth control plane (opens in new tab)" : `Open auth settings for ${name} (opens in new tab)`
+  }
+  if (id === "dash") {
+    return self ? "Open dash console (opens in new tab)" : `Open dash dashboard for ${name} (opens in new tab)`
+  }
+  if (id === "sims") {
+    return self ? "Open sims console (opens in new tab)" : `Open sims evaluations for ${name} (opens in new tab)`
+  }
+  if (id === "explain") {
+    return self ? "Open explain console (opens in new tab)" : `Open explain studio for ${name} (opens in new tab)`
+  }
+  return `Open ${id} for ${name} (opens in new tab)`
+}
+
 export function resolveProjectToolLinks(project, { toolBaseUrls = {}, knownSlugs = null } = {}) {
   const slug = String(project?.slug || "").trim().toLowerCase()
   const name = String(project?.name || slug || "project")
+  const isHackClub = project?.ownership === "hackclub" || project?.themePolicy === "project-custom"
   const slugSet =
     knownSlugs instanceof Set
       ? knownSlugs
@@ -208,17 +339,17 @@ export function resolveProjectToolLinks(project, { toolBaseUrls = {}, knownSlugs
   for (const rawId of tools) {
     const id = String(rawId || "").trim().toLowerCase()
     if (!BRIDGE_TOOL_IDS.includes(id)) continue
+    if (isHackClub && PERSONAL_TOOLS[id]?.visibility === "private") continue
 
     // 1. Per-project override
     const overrideHref = sanitizeHttpUrl(overrides[id])
     if (overrideHref) {
-      const ariaLabel =
-        id === "audit"
-          ? `Open audit dashboard for ${name} (opens in new tab)`
-          : id === "design"
-            ? `Open design system for ${name} (opens in new tab)`
-            : `Open auth settings for ${name} (opens in new tab)`
-      links[id] = { href: overrideHref, external: true, source: "project", ariaLabel }
+      links[id] = {
+        href: overrideHref,
+        external: true,
+        source: "project",
+        ariaLabel: toolBridgeAriaLabel(id, name, { self: slug === id }),
+      }
       continue
     }
 
@@ -226,31 +357,19 @@ export function resolveProjectToolLinks(project, { toolBaseUrls = {}, knownSlugs
     const base = sanitizeHttpUrl(toolBaseUrls?.[id], { stripTrailingSlash: true })
     if (base) {
       let href
-      let ariaLabel
       if (id === "audit") {
-        if (slug === "audit") {
-          href = `${base}/`
-          ariaLabel = "Open audit console (opens in new tab)"
-        } else {
-          href = `${base}/${encodeURIComponent(slug)}/`
-          ariaLabel = `Open audit dashboard for ${name} (opens in new tab)`
-        }
+        href = slug === "audit" ? `${base}/` : `${base}/${encodeURIComponent(slug)}/`
       } else if (id === "design") {
         href = `${base}/`
-        ariaLabel =
-          slug === "design"
-            ? "Open design system console (opens in new tab)"
-            : `Open design system console for ${name} (opens in new tab)`
       } else {
-        if (slug === "auth") {
-          href = `${base}/`
-          ariaLabel = "Open auth control plane (opens in new tab)"
-        } else {
-          href = `${base}/apps/${encodeURIComponent(slug)}`
-          ariaLabel = `Open auth settings for ${name} (opens in new tab)`
-        }
+        href = slug === id ? `${base}/` : `${base}/apps/${encodeURIComponent(slug)}`
       }
-      links[id] = { href, external: true, source: "console", ariaLabel }
+      links[id] = {
+        href,
+        external: true,
+        source: "console",
+        ariaLabel: toolBridgeAriaLabel(id, name, { self: slug === id }),
+      }
       continue
     }
 

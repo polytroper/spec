@@ -3,7 +3,19 @@ import fs from "node:fs"
 import path from "node:path"
 import { atomicWriteFile, safeReadJson, safeReadText } from "./env.mjs"
 import { gitLastCommit } from "./git.mjs"
-import { escapeAttr, escapeHtml, extractTitle, renderMarkdownWithMeta, stripCodeFromMarkdown } from "./markdown.mjs"
+import { escapeAttr, escapeHtml, extractTitle, renderMarkdownWithMeta } from "./markdown.mjs"
+import {
+  KB_SCHEMA_VERSION,
+  collectDiffFiles,
+  collectSpecUnchangedWaivers,
+  extractEvidencePaths,
+  parseSourcesComment,
+  resolveCommentsStorage,
+  resolveGovernance,
+  walkMarkdownFiles,
+} from "./resolver.mjs"
+
+export { parseSourcesComment, resolveCommentsStorage }
 
 export const IMAGE_TYPES = {
   ".png": "image/png",
@@ -22,8 +34,6 @@ const TOP_ORDER = [
   "onboarding-context.md",
   "refactoring-notes.md",
 ]
-
-const REPO_PREFIX_RE = /^(?:app|adapters|bin|config|db|docs|lib|script|skills|src|test|vendor|\.agents)\//
 
 function normalizeBasePath(basePath) {
   const s = String(basePath || "").trim().replace(/\/+$/, "")
@@ -198,36 +208,60 @@ function buildSubTree(dir, rel) {
   }
 }
 
-function walkMarkdownFiles(dir, rootDir = dir, out = []) {
-  if (!fs.existsSync(dir)) return out
-  for (const ent of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-    if (ent.name.startsWith(".")) continue
-    const full = path.join(dir, ent.name)
-    if (ent.isDirectory()) walkMarkdownFiles(full, rootDir, out)
-    else if (ent.isFile() && ent.name.endsWith(".md")) {
-      out.push(path.relative(rootDir, full).replace(/\\/g, "/"))
-    }
-  }
-  return out
-}
-
-export function readComments(project, { path: docPath = null, status = null } = {}) {
-  const inbox = project.commentsPath
-  if (!inbox || !fs.existsSync(inbox)) return []
+function readJsonlEntries(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return []
   const items = []
-  for (const line of safeReadText(inbox, "").split(/\r?\n/)) {
+  for (const line of safeReadText(filePath, "").split(/\r?\n/)) {
     if (!line.trim()) continue
     try {
       const entry = JSON.parse(line)
-      if (!entry || typeof entry !== "object") continue
-      if (docPath && entry.path !== docPath) continue
-      if (status && entry.status !== status) continue
-      items.push(entry)
+      if (entry && typeof entry === "object") items.push(entry)
     } catch {
       // Ignore malformed line cleanly.
     }
   }
-  return items.reverse()
+  return items
+}
+
+function writeJsonlEntries(filePath, entries) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true })
+  const text = entries.map(e => JSON.stringify(e)).join("\n") + (entries.length ? "\n" : "")
+  atomicWriteFile(filePath, text)
+}
+
+function mergeLegacyIntoPrimary(storage) {
+  if (!storage.shared || !storage.legacyPath || !fs.existsSync(storage.legacyPath)) return
+  const primaryEntries = readJsonlEntries(storage.primaryPath)
+  const seenIds = new Set(primaryEntries.map(e => e.id).filter(Boolean))
+  const legacyEntries = readJsonlEntries(storage.legacyPath)
+  const missing = legacyEntries.filter(e => !e.id || !seenIds.has(e.id))
+  if (!missing.length && fs.existsSync(storage.primaryPath)) return
+  if (!fs.existsSync(storage.primaryPath) && !legacyEntries.length) return
+  writeJsonlEntries(storage.primaryPath, [...primaryEntries, ...missing])
+}
+
+export function readComments(project, { path: docPath = null, status = null } = {}) {
+  const storage = resolveCommentsStorage(project)
+  const seen = new Set()
+  const items = []
+  for (const entry of readJsonlEntries(storage.primaryPath)) {
+    if (entry.id) seen.add(entry.id)
+    items.push(entry)
+  }
+  if (storage.legacyPath && fs.existsSync(storage.legacyPath)) {
+    for (const entry of readJsonlEntries(storage.legacyPath)) {
+      if (entry.id && seen.has(entry.id)) continue
+      if (entry.id) seen.add(entry.id)
+      items.push(entry)
+    }
+  }
+  return items
+    .filter(entry => {
+      if (docPath && entry.path !== docPath) return false
+      if (status && entry.status !== status) return false
+      return true
+    })
+    .reverse()
 }
 
 export function openCommentCounts(project) {
@@ -240,7 +274,17 @@ export function openCommentCounts(project) {
   return counts
 }
 
-export function createComment(project, { path: rawPath, anchor = null, heading = null, quote = null, body, author = null }) {
+export function createComment(project, {
+  path: rawPath,
+  anchor = null,
+  heading = null,
+  quote = null,
+  prefix = null,
+  suffix = null,
+  selector = null,
+  body,
+  author = null,
+}) {
   const cleanBody = String(body ?? "").trim()
   if (!cleanBody) {
     const err = new Error("Comment body is required")
@@ -250,39 +294,65 @@ export function createComment(project, { path: rawPath, anchor = null, heading =
   const safePath = safeDocPath(project.docsRoot, rawPath) || String(rawPath || "README.md").trim()
   const cleanAnchor = anchor ? String(anchor).trim().slice(0, 200) : null
   const cleanHeading = heading ? String(heading).trim().slice(0, 240) : null
-  const cleanQuote = quote ? String(quote).slice(0, 2000).trim() : null
+  const rawQuote = quote ?? selector?.exact ?? null
+  const cleanQuote = rawQuote ? String(rawQuote).slice(0, 2000).trim() : null
+  const rawPrefix = prefix ?? selector?.prefix ?? null
+  const rawSuffix = suffix ?? selector?.suffix ?? null
+  const cleanPrefix = cleanQuote && rawPrefix ? String(rawPrefix).replace(/\s+/g, " ").slice(-64) : null
+  const cleanSuffix = cleanQuote && rawSuffix ? String(rawSuffix).replace(/\s+/g, " ").slice(0, 64) : null
   const entry = {
     id: crypto.randomBytes(4).toString("hex"),
     path: safePath,
     anchor: cleanAnchor || null,
     heading: cleanHeading || null,
     quote: cleanQuote || null,
+    ...(cleanQuote
+      ? {
+          prefix: cleanPrefix || null,
+          suffix: cleanSuffix || null,
+          selector: {
+            type: "TextQuoteSelector",
+            exact: cleanQuote,
+            ...(cleanPrefix ? { prefix: cleanPrefix } : {}),
+            ...(cleanSuffix ? { suffix: cleanSuffix } : {}),
+          },
+        }
+      : {}),
     body: cleanBody.slice(0, 5000),
     status: "open",
     created_at: new Date().toISOString(),
   }
   if (author) entry.author = String(author).slice(0, 120)
 
-  const inbox = project.commentsPath
-  fs.mkdirSync(path.dirname(inbox), { recursive: true })
-  fs.appendFileSync(inbox, JSON.stringify(entry) + "\n", "utf8")
+  const storage = resolveCommentsStorage(project)
+  const legacyFallback = project.commentsPath || path.resolve(project.repoRoot, project.commentsFile || "tmp/kb_comments.jsonl")
+  try {
+    if (storage.shared && storage.legacyPath && fs.existsSync(storage.legacyPath) && !fs.existsSync(storage.primaryPath)) {
+      mergeLegacyIntoPrimary(storage)
+    }
+    fs.mkdirSync(path.dirname(storage.primaryPath), { recursive: true })
+    fs.appendFileSync(storage.primaryPath, JSON.stringify(entry) + "\n", "utf8")
+  } catch (err) {
+    if (storage.shared && (err?.code === "EACCES" || err?.code === "EROFS" || err?.code === "EPERM")) {
+      fs.mkdirSync(path.dirname(legacyFallback), { recursive: true })
+      fs.appendFileSync(legacyFallback, JSON.stringify(entry) + "\n", "utf8")
+    } else {
+      throw err
+    }
+  }
   return entry
 }
 
-export function setCommentStatus(project, id, nextStatus) {
-  if (nextStatus !== "open" && nextStatus !== "resolved") {
-    throw new Error(`Invalid comment status "${nextStatus}"`)
-  }
-  const inbox = project.commentsPath
-  if (!inbox || !fs.existsSync(inbox)) return null
-  const lines = safeReadText(inbox, "").split(/\r?\n/).filter(l => l.trim().length > 0)
+function updateCommentLineInFile(filePath, id, nextStatus, timestamp) {
+  if (!filePath || !fs.existsSync(filePath)) return null
+  const lines = safeReadText(filePath, "").split(/\r?\n/).filter(l => l.trim().length > 0)
   let updated = null
   const out = lines.map(line => {
     try {
       const obj = JSON.parse(line)
       if (obj && obj.id === id) {
         obj.status = nextStatus
-        if (nextStatus === "resolved") obj.resolved_at = new Date().toISOString()
+        if (nextStatus === "resolved") obj.resolved_at = timestamp
         else delete obj.resolved_at
         updated = obj
       }
@@ -292,8 +362,138 @@ export function setCommentStatus(project, id, nextStatus) {
     }
   })
   if (!updated) return null
-  atomicWriteFile(inbox, out.join("\n") + (out.length ? "\n" : ""))
+  atomicWriteFile(filePath, out.join("\n") + (out.length ? "\n" : ""))
   return updated
+}
+
+export function setCommentStatus(project, id, nextStatus) {
+  if (nextStatus !== "open" && nextStatus !== "resolved") {
+    throw new Error(`Invalid comment status "${nextStatus}"`)
+  }
+  const storage = resolveCommentsStorage(project)
+  const timestamp = new Date().toISOString()
+  if (storage.shared) {
+    try {
+      mergeLegacyIntoPrimary(storage)
+      const updated = updateCommentLineInFile(storage.primaryPath, id, nextStatus, timestamp)
+      if (updated && storage.legacyPath && fs.existsSync(storage.legacyPath)) {
+        try { updateCommentLineInFile(storage.legacyPath, id, nextStatus, timestamp) } catch {}
+      }
+      return updated
+    } catch (err) {
+      if (err?.code !== "EACCES" && err?.code !== "EROFS" && err?.code !== "EPERM") throw err
+    }
+  }
+  const fallbackPath = storage.legacyPath || storage.primaryPath
+  return updateCommentLineInFile(fallbackPath, id, nextStatus, timestamp)
+}
+
+function stripTagsToPlain(html) {
+  return String(html || "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+function findQuoteMatches(haystack, needle) {
+  const positions = []
+  if (!needle) return positions
+  let idx = 0
+  while ((idx = haystack.indexOf(needle, idx)) !== -1) {
+    positions.push(idx)
+    idx += 1
+  }
+  return positions
+}
+
+function disambiguateQuoteMatches(haystack, needle, positions, prefix, suffix) {
+  if (positions.length <= 1) return positions
+  const normPre = prefix ? String(prefix).replace(/\s+/g, " ").trim() : ""
+  const normSuf = suffix ? String(suffix).replace(/\s+/g, " ").trim() : ""
+  if (!normPre && !normSuf) return positions
+
+  const preMatches = p => {
+    if (!normPre) return true
+    const before = haystack.slice(Math.max(0, p - normPre.length - 4), p).trimEnd()
+    return before.endsWith(normPre) || (normPre.length >= 6 && before.endsWith(normPre.slice(-Math.min(16, normPre.length))))
+  }
+  const sufMatches = p => {
+    if (!normSuf) return true
+    const end = p + needle.length
+    const after = haystack.slice(end, end + normSuf.length + 4).trimStart()
+    return after.startsWith(normSuf) || (normSuf.length >= 6 && after.startsWith(normSuf.slice(0, Math.min(16, normSuf.length))))
+  }
+
+  if (normPre && normSuf) {
+    const both = positions.filter(p => preMatches(p) && sufMatches(p))
+    if (both.length === 1) return both
+  }
+  if (normPre) {
+    const preOnly = positions.filter(preMatches)
+    if (preOnly.length === 1) return preOnly
+  }
+  if (normSuf) {
+    const sufOnly = positions.filter(sufMatches)
+    if (sufOnly.length === 1) return sufOnly
+  }
+  return positions
+}
+
+function extractSectionPlainText(html, anchorId) {
+  if (!anchorId) return null
+  const escaped = String(anchorId).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const headRe = new RegExp(`<h([1-6])\\b[^>]*\\bid="${escaped}"[^>]*>`, "i")
+  const startMatch = headRe.exec(html)
+  if (!startMatch) return null
+  const level = Number(startMatch[1])
+  const startIdx = startMatch.index
+  const afterHeading = html.slice(startIdx + startMatch[0].length)
+  const nextHeadRe = new RegExp(`<h([1-${level}])\\b`, "gi")
+  const nextMatch = nextHeadRe.exec(afterHeading)
+  const slice = nextMatch
+    ? html.slice(startIdx, startIdx + startMatch[0].length + nextMatch.index)
+    : html.slice(startIdx)
+  return stripTagsToPlain(slice)
+}
+
+export function anchorCommentQuote(markdown, comment) {
+  const quote = comment?.quote ?? comment?.selector?.exact ?? ""
+  const needle = String(quote || "").replace(/\s+/g, " ").trim()
+  if (!needle) return { attached: false, reason: "missing", matches: 0 }
+  const prefix = comment?.prefix ?? comment?.selector?.prefix ?? null
+  const suffix = comment?.suffix ?? comment?.selector?.suffix ?? null
+  const rendered = renderMarkdownWithMeta(markdown)
+
+  if (comment?.anchor) {
+    const sectionText = extractSectionPlainText(rendered.html, comment.anchor)
+    if (sectionText !== null) {
+      const secPos = findQuoteMatches(sectionText, needle)
+      const resolvedSec = disambiguateQuoteMatches(sectionText, needle, secPos, prefix, suffix)
+      if (resolvedSec.length === 1) {
+        return { attached: true, scope: "section", matches: 1 }
+      }
+      if (resolvedSec.length > 1) {
+        return { attached: false, reason: "ambiguous", matches: resolvedSec.length }
+      }
+    }
+  }
+
+  const fullText = stripTagsToPlain(rendered.html)
+  const docPos = findQuoteMatches(fullText, needle)
+  const resolvedDoc = disambiguateQuoteMatches(fullText, needle, docPos, prefix, suffix)
+  if (resolvedDoc.length === 1) {
+    return { attached: true, scope: "document", matches: 1 }
+  }
+  return {
+    attached: false,
+    reason: resolvedDoc.length === 0 ? "missing" : "ambiguous",
+    matches: resolvedDoc.length,
+  }
 }
 
 export function buildDocTree(project) {
@@ -386,12 +586,6 @@ export function buildBreadcrumbs(docsRoot, docPath, basePath) {
     crumbs.push({ name: seg[seg.length - 1].replace(/-/g, " "), href })
   }
   return crumbs
-}
-
-export function parseSourcesComment(markdown) {
-  const m = stripCodeFromMarkdown(markdown).match(/<!--\s*sources:\s*(.+?)\s*-->/ms)
-  if (!m) return null
-  return m[1].split(",").map(s => s.trim()).filter(Boolean)
 }
 
 export function collectSourceStamps(markdown, repoRoot) {
@@ -534,6 +728,7 @@ export function buildKbIndex(project, { basePath = "/~spec", centralMode = false
   const bp = normalizeBasePath(basePath)
   const tree = buildDocTree(project)
   const openComments = readComments(project, { status: "open" })
+  const gov = resolveGovernance(project, { basePath: bp, openCounts: tree.openCounts })
   const docs = tree.allDocs.map(relPath => {
     const abs = path.join(project.docsRoot, relPath)
     const raw = safeReadText(abs, "")
@@ -555,6 +750,7 @@ export function buildKbIndex(project, { basePath = "/~spec", centralMode = false
   })
 
   return {
+    schemaVersion: KB_SCHEMA_VERSION,
     slug: project.slug,
     name: project.name,
     description: project.description,
@@ -564,11 +760,16 @@ export function buildKbIndex(project, { basePath = "/~spec", centralMode = false
     basePath: `${bp}/`,
     baseSpecUrl: centralMode ? "/base.md" : `${bp}/base.md`,
     baseSpecHtmlUrl: centralMode ? "/base" : `${bp}/base.md`,
+    contextUrl: `${bp}/context.json`,
     llmsUrl: `${bp}/llms.txt`,
     commentsUrl: `${bp}/comments.json`,
     totalDocs: docs.length,
     openCommentsCount: openComments.length,
     docs,
+    surfaces: gov.surfaces,
+    adrs: gov.adrs,
+    governance: gov.governance,
+    order: gov.order,
   }
 }
 
@@ -603,14 +804,20 @@ export function renderLlmsTxt(project, { basePath = "/~spec", centralMode = fals
   return lines.join("\n")
 }
 
-function expandBraces(spec) {
-  const m = /^([^{]*)\{([^{}]+)\}(.*)$/.exec(spec)
-  if (!m) return [spec]
-  const [, pre, inner, post] = m
-  return inner.split(",").flatMap(part => expandBraces(`${pre}${part.trim()}${post}`))
+function isExcludedFromStaleness(rel) {
+  const base = path.posix.basename(rel)
+  return (
+    rel === "ui/README.md" ||
+    rel === "ui/components/README.md" ||
+    rel === "ui/MAINTAINING.md" ||
+    rel === "ui/template.md" ||
+    rel === "decisions/template.md" ||
+    base === "MAINTAINING.md" ||
+    base === "template.md"
+  )
 }
 
-export function checkKb(project) {
+export function checkKb(project, { base = null, head = "HEAD", strict = false } = {}) {
   const rootDir = project.repoRoot
   const docsRoot = project.docsRoot
   const findings = []
@@ -723,31 +930,14 @@ export function checkKb(project) {
         supersedesRefs.push({ from: f, to: sm[1] })
       }
       if (/^superseded\b/i.test(statusLine)) continue
-      const evMatch = /^##\s+Evidence\s*$([\s\S]*?)(?=^##\s+|(?![\s\S]))/m.exec(text)
-      const evSection = evMatch ? evMatch[1] : ""
-      for (const line of evSection.split(/\r?\n/)) {
-        if (/git\s+show/i.test(line)) continue
-        for (const clause of line.split(";")) {
-          if (/\b(?:removed|deleted)\b/i.test(clause)) continue
-          for (const bm of clause.matchAll(/`([^`]+)`/g)) {
-            const before = clause.slice(0, bm.index)
-            if (/\b(?:no|without)\s+(?:`[^`]+`\s*(?:,|or|and)\s*)*$/i.test(before)) continue
-            let token = bm[1].trim()
-            if (!token || token.includes(" ") || token.includes("*") || token.includes("<") || token.includes("[")) continue
-            token = token.replace(/:\d+(?:-\d+)?$/, "").replace(/#.*$/, "")
-            if (!REPO_PREFIX_RE.test(token)) continue
-            for (const candidate of expandBraces(token)) {
-              if (candidate.includes("{") || candidate.includes("}")) continue
-              if (!fs.existsSync(path.join(rootDir, candidate))) {
-                findings.push({
-                  severity: "med",
-                  kind: "BROKEN_EVIDENCE_PATH",
-                  file: `${project.docsDir}/decisions/${f}`,
-                  msg: `Evidence path "${candidate}" does not exist on disk`,
-                })
-              }
-            }
-          }
+      for (const candidate of extractEvidencePaths(text, null)) {
+        if (!fs.existsSync(path.join(rootDir, candidate))) {
+          findings.push({
+            severity: "med",
+            kind: "BROKEN_EVIDENCE_PATH",
+            file: `${project.docsDir}/decisions/${f}`,
+            msg: `Evidence path "${candidate}" does not exist on disk`,
+          })
         }
       }
     }
@@ -846,9 +1036,104 @@ export function checkKb(project) {
     }
   }
 
-  // 5. Open KB comments
+  // 5. Diff staleness & open KB comments
+  const hasBase = base !== null && base !== undefined && String(base).trim() !== ""
+  let diffMeta = null
   const openComments = readComments(project, { status: "open" })
-  for (const c of openComments) {
+  let commentsToCheck = openComments
+
+  if (hasBase) {
+    const baseRef = String(base).trim()
+    const changedFiles = collectDiffFiles(rootDir, baseRef, { headRef: head })
+    const { validWaivers, invalidWaivers } = collectSpecUnchangedWaivers(rootDir, baseRef, {
+      headRef: head,
+      docsDir: project.docsDir,
+    })
+    const changedSet = new Set(changedFiles)
+    const docsPrefix = String(project.docsDir || "docs").replace(/^\/+|\/+$/g, "") + "/"
+    const diffGovernedDocRels = new Set()
+    const staleDocs = []
+    const waived = []
+
+    const matchesChanged = src => {
+      const clean = String(src || "").trim().replace(/^\.\//, "")
+      if (!clean) return false
+      if (changedSet.has(clean)) return true
+      if (clean.endsWith("/") && changedFiles.some(cf => cf.startsWith(clean))) return true
+      if (!clean.includes(".") && changedFiles.some(cf => cf.startsWith(clean + "/"))) return true
+      return false
+    }
+
+    for (const rel of allDocs) {
+      const docFile = `${docsPrefix}${rel}`
+      const docChanged = changedSet.has(docFile)
+      if (docChanged) diffGovernedDocRels.add(rel)
+
+      const md = safeReadText(path.join(docsRoot, rel), "")
+      const sources = parseSourcesComment(md) || []
+      const matchedSources = sources.filter(matchesChanged)
+      if (matchedSources.length > 0) {
+        diffGovernedDocRels.add(rel)
+        if (!docChanged && !isExcludedFromStaleness(rel)) {
+          if (validWaivers.has(rel)) {
+            waived.push({
+              file: docFile,
+              changedSources: matchedSources,
+              waivers: validWaivers.get(rel),
+            })
+          } else {
+            staleDocs.push({
+              file: docFile,
+              path: rel,
+              status: "needs review",
+              changedSources: matchedSources,
+            })
+            findings.push({
+              severity: strict ? "high" : "low",
+              kind: "STALE_SPEC_FOR_DIFF",
+              status: "needs review",
+              advisory: !strict,
+              file: docFile,
+              changedSources: matchedSources,
+              msg: `Needs review: source file(s) changed (${matchedSources.join(", ")}) without updating ${docFile}; waive with commit trailer "Spec-Unchanged: ${docFile} - <reason>"`,
+            })
+          }
+        }
+      }
+
+      if (/^decisions\/\d{4}-.*\.md$/.test(rel)) {
+        const statusMatch = /^\s*-\s*\*\*Status:\*\*\s*(.+)$/im.exec(md)
+        const statusLine = statusMatch ? statusMatch[1].trim() : ""
+        if (!/^superseded\b/i.test(statusLine)) {
+          const ev = extractEvidencePaths(md, null)
+          if (ev.some(matchesChanged)) diffGovernedDocRels.add(rel)
+        }
+      }
+    }
+
+    for (const inv of invalidWaivers) {
+      findings.push({
+        severity: strict ? "high" : "low",
+        kind: "INVALID_SPEC_UNCHANGED_WAIVER",
+        advisory: !strict,
+        file: inv.docPath ? `${docsPrefix}${inv.docPath}` : project.docsDir,
+        msg: inv.msg,
+      })
+    }
+
+    commentsToCheck = openComments.filter(c => diffGovernedDocRels.has(c.path))
+    diffMeta = {
+      base: baseRef,
+      head,
+      strict: Boolean(strict),
+      changedFiles,
+      governedDocs: [...diffGovernedDocRels].sort(),
+      staleDocs,
+      waived,
+    }
+  }
+
+  for (const c of commentsToCheck) {
     findings.push({
       severity: "med",
       kind: "OPEN_KB_COMMENT",
@@ -864,7 +1149,141 @@ export function checkKb(project) {
     stats: {
       totalDocs: allDocs.length,
       adrs: adrCount,
-      openComments: openComments.length,
+      openComments: commentsToCheck.length,
+      ...(hasBase ? { totalOpenComments: openComments.length } : {}),
     },
+    ...(diffMeta ? { diff: diffMeta } : {}),
+  }
+}
+
+export function decideDoc(project, { docPath, decision, why, ref = null, date = null } = {}) {
+  const rawDoc = String(docPath || "").trim().replace(/\\/g, "/")
+  if (!rawDoc) {
+    const err = new Error("Document path is required")
+    err.status = 400
+    throw err
+  }
+  const cleanDecision = String(decision || "").replace(/\s+/g, " ").trim()
+  const cleanWhy = String(why || "").replace(/\s+/g, " ").trim()
+  if (!cleanDecision) {
+    const err = new Error("--decision is required")
+    err.status = 400
+    throw err
+  }
+  if (!cleanWhy) {
+    const err = new Error("--why is required")
+    err.status = 400
+    throw err
+  }
+  const cleanRef = ref ? String(ref).replace(/\s+/g, " ").trim() : ""
+  const resolvedDate = date ? String(date).trim() : new Date().toISOString().slice(0, 10)
+  const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(resolvedDate)
+  if (!dm) {
+    const err = new Error(`Invalid --date "${resolvedDate}" (expected YYYY-MM-DD)`)
+    err.status = 400
+    throw err
+  }
+  const dt = new Date(`${resolvedDate}T00:00:00Z`)
+  if (
+    Number.isNaN(dt.getTime()) ||
+    dt.getUTCFullYear() !== Number(dm[1]) ||
+    dt.getUTCMonth() + 1 !== Number(dm[2]) ||
+    dt.getUTCDate() !== Number(dm[3])
+  ) {
+    const err = new Error(`Invalid calendar date "${resolvedDate}"`)
+    err.status = 400
+    throw err
+  }
+
+  let stripped = rawDoc.replace(/^\.\//, "")
+  if (stripped.startsWith("/") || stripped.includes("..")) {
+    const err = new Error(`Invalid document path "${rawDoc}"`)
+    err.status = 400
+    throw err
+  }
+  const docsPrefix = String(project.docsDir || "docs").replace(/^\/+|\/+$/g, "") + "/"
+  if (stripped.startsWith(docsPrefix)) stripped = stripped.slice(docsPrefix.length)
+  const safeRel = safeDocPath(project.docsRoot, stripped)
+  if (!safeRel) {
+    const err = new Error(`Document not found under ${project.docsDir}/: "${rawDoc}"`)
+    err.status = 404
+    throw err
+  }
+
+  const absPath = path.join(project.docsRoot, safeRel)
+  const original = fs.readFileSync(absPath, "utf8")
+  const eol = original.includes("\r\n") ? "\r\n" : "\n"
+  const lines = original.replace(/\r\n/g, "\n").split("\n")
+
+  let sectionStart = -1
+  let inFence = false
+  let fenceChar = ""
+  let fenceLen = 0
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const fence = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (!inFence && fence && !(fence[1][0] === "`" && fence[2].includes("`"))) {
+      inFence = true
+      fenceChar = fence[1][0]
+      fenceLen = fence[1].length
+      continue
+    }
+    if (inFence) {
+      if (new RegExp(`^\\s{0,3}${fenceChar}{${fenceLen},}\\s*$`).test(line)) inFence = false
+      continue
+    }
+    if (/^##\s+Decision\s+Log\s*$/i.test(line)) {
+      sectionStart = i
+      break
+    }
+  }
+
+  if (sectionStart === -1) {
+    const err = new Error(`Document "${project.docsDir}/${safeRel}" is missing a "## Decision Log" section`)
+    err.status = 400
+    throw err
+  }
+
+  let sectionEnd = lines.length
+  inFence = false
+  for (let i = sectionStart + 1; i < lines.length; i++) {
+    const line = lines[i]
+    const fence = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (!inFence && fence && !(fence[1][0] === "`" && fence[2].includes("`"))) {
+      inFence = true
+      fenceChar = fence[1][0]
+      fenceLen = fence[1].length
+      continue
+    }
+    if (inFence) {
+      if (new RegExp(`^\\s{0,3}${fenceChar}{${fenceLen},}\\s*$`).test(line)) inFence = false
+      continue
+    }
+    if (/^#{1,2}\s+/.test(line)) {
+      sectionEnd = i
+      break
+    }
+  }
+
+  const bullet = `- **${resolvedDate}:** ${cleanDecision} — ${cleanWhy}${cleanRef ? ` *(ref: ${cleanRef})*` : ""}`
+  let insertAt = sectionEnd
+  while (insertAt > sectionStart + 1 && !lines[insertAt - 1].trim()) {
+    insertAt--
+  }
+  const before = lines.slice(0, insertAt)
+  const after = lines.slice(sectionEnd)
+  if (insertAt === sectionStart + 1) {
+    before.push("")
+  }
+  const nextLines = [...before, bullet, ...(after.length ? ["", ...after] : [""])]
+  const nextText = nextLines.join(eol).replace(/(?:\r?\n)+$/, "") + eol
+  atomicWriteFile(absPath, nextText)
+
+  return {
+    ok: true,
+    docPath: safeRel,
+    file: `${project.docsDir}/${safeRel}`,
+    date: resolvedDate,
+    bullet,
   }
 }

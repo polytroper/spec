@@ -1,16 +1,17 @@
 # spec — agent guide
 
 <!-- spec:managed:start -->
-## spec Knowledgebase & Personal Tools (spec)
+## spec Knowledgebase & Tools (spec)
 
-- Read `docs/README.md`, `docs/engineering-principles.md`, `docs/ui-ux-principles.md`, and `docs/decisions/README.md` before changing a subsystem.
-- Update relevant docs/ADRs in the same change as consequential behavior or architecture changes.
-- Check `tmp/kb_comments.jsonl` for open human review notes from the KB UI.
-- Enabled personal tools: `spec, audit, design, auth`. Keep them up to date with `./bin/spec-sync` (locked in `spec.tools.lock.json`, depth-1 checkouts from `~/.cache/spec/repos/<tool>.git`, cooldown-throttled, fail-open; lockfile bumps stay unstaged until committed or `./bin/spec-sync --commit`).
-- Theme policy: `polytroper-design` (personal repository; prefer `polytroper/design` via `vendor/design` when installed; supersedes deprecated `polytroper/palette`).
-- Auth policy: use `auth` (`vendor/auth` / `auth.indy.rip`) for personal app authentication, Cloudflare Access env sync, OIDC, or forward-auth.
+- **Before editing:** run `./bin/spec context <file|route>` (or read `docs/base-spec.md`, relevant `docs/ui/` specs, `docs/decisions/README.md`, and `./bin/spec comments --status=open`).
+- **While changing:** keep `docs/` and ADRs in sync; log UI decisions via `./bin/spec decide <doc> --decision=... --why=...`.
+- **Before handoff:** run `./bin/spec check --base main` (advisory staleness warning; waive unchanged governed docs with commit trailer `Spec-Unchanged: <docPath> - <reason>`).
+- **Tools:** `spec, audit, design, auth, dash` (`spec.tools.lock.json` locks `auth, dash, design`; sync via `./bin/spec-sync`, depth-1 bare cache, fail-open). Dev server contract: honor `PORT`/`HOST`, serve `/` + `/~spec/`, respect `DEV_ALLOWED_HOSTS` & `X-Forwarded-*`.
+- Theme policy: `polytroper-design` (`polytroper/design` via `vendor/design`; supersedes `polytroper/palette`).
+- Auth: use `auth` (`vendor/auth` / `auth.indy.rip`) for origin verification, OIDC, or forward-auth.
+- Dash: mount `/~dash` (`vendor/dash/adapters/node.mjs`); gate `.in-topbar` `Feedback` strictly via `checkFeedbackAuthorization`.
 - Always write "Hack Club" with that exact capitalization.
-- **Clickable live deployment links at the bottom of replies:** End change/deploy replies with a **Live Links** section of real clickable Markdown hyperlinks (e.g. [https://app.indy.rip](https://app.indy.rip) — never backticked URLs or bare relative paths), top-level live URL first plus relevant sub-pages.
+- End change/deploy replies with a **Live Links** section of clickable Markdown hyperlinks (top-level live URL first plus verified sub-pages).
 <!-- spec:managed:end -->
 
 ## Public Repository Hygiene (non-negotiable)

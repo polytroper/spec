@@ -236,6 +236,7 @@ export function loadAuthConfigFromEnv(env = process.env) {
   const authPublicUrl = String(env.SPEC_AUTH_PUBLIC_URL || env.AUTH_PUBLIC_URL || authUrl || "")
     .trim()
     .replace(/\/+$/, "")
+  const dashUrl = String(env.SPEC_DASH_URL || env.DASH_URL || "").trim().replace(/\/+$/, "")
   const publicUrl = String(env.SPEC_PUBLIC_URL || "").trim().replace(/\/+$/, "")
   const oidcClientId = String(env.SPEC_OIDC_CLIENT_ID || "").trim()
   const oidcClientSecret = String(env.SPEC_OIDC_CLIENT_SECRET || "").trim()
@@ -257,6 +258,7 @@ export function loadAuthConfigFromEnv(env = process.env) {
     basicAuth,
     authUrl,
     authPublicUrl,
+    dashUrl,
     publicUrl,
     oidcClientId,
     oidcClientSecret,

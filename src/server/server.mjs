@@ -72,9 +72,10 @@ function wantsBrowserLoginRedirect(req, pathname, method) {
     return false
   }
   if (pathname.startsWith("/api/") || pathname === "/base.md" || pathname === "/base/raw") return false
+  if (pathname === "/index.json" || pathname === "/context.json" || pathname === "/llms.txt" || pathname === "/comments.json") return false
   if (pathname === "/setup/discover" || pathname === "/setup/inspect" || pathname === "/setup/onboard") return false
   if (/^\/~design\/api(?:\/|$)/i.test(pathname)) return false
-  if (/^\/(?:~spec|[^/]+)\/(?:favicon\.svg|index\.json|llms\.txt|comments(?:\.json)?|base\.md|base\/raw|raw\/|asset\/)/i.test(pathname)) {
+  if (/^\/(?:~spec|[^/]+)\/(?:favicon\.svg|index\.json|context\.json|llms\.txt|comments(?:\.json)?|feedback|base\.md|base\/raw|raw\/|asset\/)/i.test(pathname)) {
     return false
   }
   return true
@@ -148,6 +149,8 @@ export function createSpecServer({
   const designAssetsBase = hasDesignIndium ? "/~design" : null
   const dashAdapterPath = path.join(selfRoot, "vendor/dash/adapters/node.mjs")
   const hasDashAdapter = fs.existsSync(dashAdapterPath)
+  const resolvedDashUrl = authConfig?.dashUrl || process.env.SPEC_DASH_URL || (hasDashAdapter ? "http://127.0.0.1:4160" : "")
+  const resolvedFetchDash = authConfig?.fetchDash || fetch
   let dashModPromise = null
   let dashMwPromise = null
   const getDashMod = () => {
@@ -166,7 +169,7 @@ export function createSpecServer({
           return mod.createDashMiddleware({
             rootDir: selfRoot,
             appSlug: "spec",
-            dashUrl: authConfig?.dashUrl || process.env.SPEC_DASH_URL || "http://127.0.0.1:4160",
+            dashUrl: resolvedDashUrl || "http://127.0.0.1:4160",
             basePath: "/~dash",
           })
         })
@@ -174,8 +177,11 @@ export function createSpecServer({
     }
     return dashMwPromise
   }
-  const resolveSpecCanFeedback = async authObj => {
+  const resolveProjectCanFeedback = async (authObj, project) => {
     if (!authActive || !authObj?.ok) return false
+    if (!project || project.ownership === "hackclub" || project.themePolicy === "project-custom" || project.slug === "manimator") {
+      return false
+    }
     const mod = await getDashMod()
     if (typeof mod?.checkFeedbackAuthorization !== "function") return false
     return mod.checkFeedbackAuthorization({
@@ -186,10 +192,12 @@ export function createSpecServer({
         email: authObj.email || null,
         method: authObj.mode || "session",
       },
-      appSlug: "spec",
-      dashUrl: authConfig?.dashUrl || process.env.SPEC_DASH_URL || "http://127.0.0.1:4160",
+      appSlug: project.slug,
+      dashUrl: resolvedDashUrl || "http://127.0.0.1:4160",
+      fetchImpl: resolvedFetchDash,
     })
   }
+  const resolveSpecCanFeedback = async authObj => resolveProjectCanFeedback(authObj, selfProject)
   const fleetIconsReady = loadFleetIcons(selfRoot)
   let designMwPromise = null
 
@@ -227,7 +235,7 @@ export function createSpecServer({
   }
 
   const getHandler = (project, basePath, { centralMode = true, appHref = "/", handlerDesignBase = designAssetsBase } = {}) => {
-    const key = `${project.slug}:${basePath}:${project.repoRoot}:${centralMode ? "c" : "e"}:${appHref}:${handlerDesignBase || "none"}`
+    const key = `${project.slug}:${basePath}:${project.repoRoot}:${centralMode ? "c" : "e"}:${appHref}:${handlerDesignBase || "none"}:${resolvedDashUrl || "nodash"}`
     let h = handlerCache.get(key)
     if (!h) {
       h = createProjectSpecHandler({
@@ -241,6 +249,9 @@ export function createSpecServer({
         specRoot: selfRoot,
         toolkitLinks: resolvedToolkitLinks,
         designAssetsBase: handlerDesignBase,
+        dashBase: (hasDashAdapter || Boolean(authConfig?.dashUrl)) ? "/~dash" : null,
+        dashUrl: resolvedDashUrl,
+        fetchDash: resolvedFetchDash,
       })
       handlerCache.set(key, h)
     }
@@ -693,11 +704,38 @@ export function createSpecServer({
     // Embedded self KB at /~spec and /~spec/* (identical to every other app's /~spec/)
     if (pathname === "/~spec" || pathname.startsWith("/~spec/")) {
       const activeSelf = activeProjects.find(p => p.slug === "spec") || selfProject
+      if (wantsHtml(req) && auth?.ok && authActive) {
+        auth.canProjectFeedback = await resolveProjectCanFeedback(auth, activeSelf)
+      }
       const devPreviews = loadDevRoutesRegistry(devRoutesFile).get(activeSelf.slug) || []
       await getHandler(activeSelf, "/~spec", { centralMode: false, appHref: "/", handlerDesignBase: designAssetsBase })(req, res, {
         subPath: pathname === "/~spec" ? "" : pathname.slice("/~spec".length),
         auth,
         devPreviews,
+        mode: activeMode,
+      })
+      return
+    }
+
+    // Root machine-readable /index.json and /context.json aliases (defaulting to self KB or ?project=<slug>)
+    if (pathname === "/index.json" || pathname === "/context.json") {
+      if (method !== "GET" && method !== "HEAD") {
+        setSecurityHeaders(res, { authActive })
+        res.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" })
+        res.end("Method Not Allowed\n")
+        return
+      }
+      const reqSlug = String(urlObj.searchParams.get("project") || "").trim().toLowerCase()
+      const targetProj = reqSlug
+        ? activeProjects.find(p => p.slug === reqSlug)
+        : (activeProjects.find(p => p.slug === "spec") || selfProject)
+      if (!targetProj) {
+        sendJson(res, 404, { ok: false, error: `Project "${reqSlug}" not found` }, { headOnly, authActive })
+        return
+      }
+      await getHandler(targetProj, `/${targetProj.slug}`)(req, res, {
+        subPath: pathname,
+        auth,
         mode: activeMode,
       })
       return
@@ -1012,6 +1050,9 @@ export function createSpecServer({
       const rest = segMatch[2] || ""
       const proj = activeProjects.find(p => p.slug === slug)
       if (proj) {
+        if (wantsHtml(req) && auth?.ok && authActive) {
+          auth.canProjectFeedback = await resolveProjectCanFeedback(auth, proj)
+        }
         const devPreviews = loadDevRoutesRegistry(devRoutesFile).get(proj.slug) || []
         await getHandler(proj, `/${slug}`)(req, res, { subPath: rest, auth, devPreviews, mode: activeMode })
         return
@@ -1058,6 +1099,8 @@ export function createDevSpecServer({
     baseSpecFile,
     specRoot,
     designAssetsBase: null,
+    dashBase: null,
+    dashUrl: "",
   })
 
   return http.createServer(async (req, res) => {

@@ -18,3 +18,4 @@ One file per consequential choice. Supersede, don't rewrite.
 | [0012](0012-tilde-prefixed-in-project-tool-routes.md) | accepted | Standardize in-project tool routes on `/~<tool>` (`/~spec/`, `/~auth/*`, `/~design/`), keep `/__auth/*` compat, and `301`-redirect `/~/spec*` |
 | [0013](0013-tool-lockfile-and-shared-bare-cache.md) | accepted | Replace `vendor/<tool>` `.gitmodules` with `spec.tools.lock.json` and shared depth-1 bare cache |
 | [0014](0014-adopt-indium-fleet-design-system.md) | accepted | Adopt Indium fleet design system, unauthenticated `/~design` assets, shared fleet icons, and embedded `/~spec/` fallback safety |
+| [0015](0015-reverse-index-resolver-and-knowledge-contract.md) | accepted | Zero-dependency reverse-index resolver, `schemaVersion: 1` contract, `spec context`, `spec check --base`, `Detached` anchoring, `dash` handoff, and local `spec decide` |

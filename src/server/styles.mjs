@@ -1146,6 +1146,17 @@ mark.kb-hl--flash {
 .kb__comment--resolved {
   opacity: 0.85;
 }
+.kb__comment--detached {
+  border-left: 2px solid var(--in-warn-ink);
+}
+.kb__detached-chip {
+  font-family: var(--in-font-mono);
+  font-size: 11px;
+}
+.kb__dash-status {
+  margin: 0;
+  font-size: 11.5px;
+}
 .kb__comment-quote {
   margin: 0;
   font-size: 12px;

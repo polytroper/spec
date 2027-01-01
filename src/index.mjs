@@ -1,0 +1,35 @@
+export { loadBaseSpec, resetBaseSpec, saveBaseSpec } from "./core/base_spec.mjs"
+export { loadRepoSpecConfig, normalizeProject } from "./core/config.mjs"
+export {
+  anchorCommentQuote,
+  buildDocTree,
+  buildKbIndex,
+  checkKb,
+  createComment,
+  decideDoc,
+  readComments,
+  renderKbDocument,
+  renderLlmsTxt,
+  resolveCommentsStorage,
+  safeAssetPath,
+  safeDocPath,
+  setCommentStatus,
+} from "./core/kb.mjs"
+export {
+  DEFAULT_CONTEXT_MAX_BYTES,
+  KB_SCHEMA_VERSION,
+  assertSupportedSchemaVersion,
+  collectDiffFiles,
+  collectSpecUnchangedWaivers,
+  extractEvidencePaths,
+  extractUiSpecSections,
+  formatContextMarkdown,
+  matchRoutePattern,
+  parseAdrRecord,
+  parseKindMetadata,
+  parseRoutesMetadata,
+  parseSourcesComment,
+  parseUiReadmeOrder,
+  resolveContext,
+  resolveGovernance,
+} from "./core/resolver.mjs"

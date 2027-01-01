@@ -166,6 +166,9 @@ test("sanitizeHttpUrl, resolveToolBaseUrls, and resolveProjectToolLinks handle o
         SPEC_AUDIT_PUBLIC_URL: "https://audit-custom.example.test/",
         SPEC_DESIGN_PUBLIC_URL: "https://design-custom.example.test/",
         SPEC_AUTH_PUBLIC_URL: "https://auth-custom.example.test/",
+        SPEC_DASH_PUBLIC_URL: "https://dash-custom.example.test/",
+        SPEC_SIMS_PUBLIC_URL: "https://sims-custom.example.test/",
+        SPEC_EXPLAIN_PUBLIC_URL: "https://explain-custom.example.test/",
       },
       authConfig: { publicUrl: "https://spec.example.test" },
     }),
@@ -173,10 +176,13 @@ test("sanitizeHttpUrl, resolveToolBaseUrls, and resolveProjectToolLinks handle o
       audit: "https://audit-custom.example.test",
       design: "https://design-custom.example.test",
       auth: "https://auth-custom.example.test",
+      dash: "https://dash-custom.example.test",
+      sims: "https://sims-custom.example.test",
+      explain: "https://explain-custom.example.test",
     }
   )
 
-  // Sibling subdomain derivation from SPEC_PUBLIC_URL without leaking loopback authUrl
+  // Sibling subdomain derivation from SPEC_PUBLIC_URL without leaking loopback authUrl/dashUrl
   assert.deepEqual(
     resolveToolBaseUrls({
       env: {},
@@ -184,12 +190,16 @@ test("sanitizeHttpUrl, resolveToolBaseUrls, and resolveProjectToolLinks handle o
         publicUrl: "https://spec.example.test",
         authUrl: "http://127.0.0.1:4140",
         authPublicUrl: "http://127.0.0.1:4140",
+        dashUrl: "http://127.0.0.1:4160",
       },
     }),
     {
       audit: "https://audit.example.test",
       design: "https://design.example.test",
       auth: "https://auth.example.test",
+      dash: "https://dash.example.test",
+      sims: "https://sims.example.test",
+      explain: "https://explain.example.test",
     }
   )
 
@@ -198,12 +208,15 @@ test("sanitizeHttpUrl, resolveToolBaseUrls, and resolveProjectToolLinks handle o
     resolveToolBaseUrls({
       env: { SPEC_AUDIT_PUBLIC_URL: "https://audit.example.test" },
       authConfig: { publicUrl: "https://spec.example.test" },
-      toolUrls: { audit: null, design: "" },
+      toolUrls: { audit: null, design: "", dash: null, sims: null, explain: null },
     }),
     {
       audit: null,
       design: null,
       auth: "https://auth.example.test",
+      dash: null,
+      sims: null,
+      explain: null,
     }
   )
 
@@ -217,7 +230,7 @@ test("sanitizeHttpUrl, resolveToolBaseUrls, and resolveProjectToolLinks handle o
       },
       authConfig: { trustProxy: false },
     }),
-    { audit: null, design: null, auth: null }
+    { audit: null, design: null, auth: null, dash: null, sims: null, explain: null }
   )
 
   // Explicit distinct loopback authPublicUrl allowed when no non-loopback publicUrl is present

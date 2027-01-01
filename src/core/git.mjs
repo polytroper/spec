@@ -48,6 +48,19 @@ export function resolveGitDir(repoRoot) {
   return path.isAbsolute(raw) ? raw : path.resolve(repoRoot, raw)
 }
 
+const gitCommonDirCache = new Map()
+
+export function resolveGitCommonDir(repoRoot) {
+  if (!repoRoot) return null
+  const key = path.resolve(repoRoot)
+  const hit = gitCommonDirCache.get(key)
+  if (hit && Date.now() - hit.at < 5000) return hit.value
+  const raw = gitOut(["rev-parse", "--git-common-dir"], key)
+  const value = raw ? (path.isAbsolute(raw) ? raw : path.resolve(key, raw)) : null
+  gitCommonDirCache.set(key, { at: Date.now(), value })
+  return value
+}
+
 export function isGitRepo(repoRoot) {
   return Boolean(resolveGitDir(repoRoot))
 }

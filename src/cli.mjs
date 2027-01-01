@@ -5,28 +5,80 @@ import { loadBaseSpec, resetBaseSpec } from "./core/base_spec.mjs"
 import { loadAuthConfigFromEnv } from "./core/cloudflare.mjs"
 import { loadProjectsRegistry, normalizeProject } from "./core/config.mjs"
 import { SPEC_ROOT, resolveAuditRegistryFile, resolveBaseSpecFile, resolveDevRoutesFile, resolveProjectsFile, resolveScanDirs } from "./core/env.mjs"
-import { buildDocTree, buildKbIndex, checkKb, readComments, renderLlmsTxt, safeDocPath } from "./core/kb.mjs"
+import { buildDocTree, buildKbIndex, checkKb, decideDoc, readComments, renderLlmsTxt, safeDocPath } from "./core/kb.mjs"
 import { inspectRepo, onboardRepo } from "./core/onboard.mjs"
+import { DEFAULT_CONTEXT_MAX_BYTES, formatContextMarkdown, resolveContext } from "./core/resolver.mjs"
 import { installSyncHooks, syncTools } from "./core/tools.mjs"
 import { createDevSpecServer, createSpecServer } from "./server/server.mjs"
 import { auditNoRogueHex, auditThemeContrast, loadFallbackTheme, loadTheme, syncPaletteSubmodule } from "./theme/palette.mjs"
 
+const VALUE_FLAGS = new Set([
+  "dir",
+  "base",
+  "head",
+  "base-path",
+  "host",
+  "port",
+  "projects",
+  "base-spec",
+  "dev-routes",
+  "scan-dirs",
+  "slug",
+  "name",
+  "description",
+  "ownership",
+  "tools",
+  "cooldown-sec",
+  "status",
+  "path",
+  "fail-on",
+  "max-bytes",
+  "file",
+  "route",
+  "decision",
+  "why",
+  "ref",
+  "date",
+])
+
+const MULTI_VALUE_FLAGS = new Set(["file", "route"])
+const SUBCOMMAND_CMDS = new Set(["base", "palette", "hooks", "read"])
+
 function parseArgs(argv) {
   const cmd = argv[0] && !argv[0].startsWith("--") ? argv[0] : "help"
-  const sub = argv[1] && !argv[1].startsWith("--") ? argv[1] : null
-  const startIdx = sub ? 2 : cmd === argv[0] ? 1 : 0
   const flags = {}
+  const multiFlags = { file: [], route: [] }
   const positional = []
-  for (const a of argv.slice(startIdx)) {
+  let i = cmd === argv[0] ? 1 : 0
+  let sub = null
+  if (SUBCOMMAND_CMDS.has(cmd) && argv[i] && !argv[i].startsWith("--")) {
+    sub = argv[i]
+    i++
+  }
+  for (; i < argv.length; i++) {
+    const a = argv[i]
     if (!a.startsWith("--")) {
       positional.push(a)
       continue
     }
     const eq = a.indexOf("=")
-    if (eq === -1) flags[a.slice(2)] = true
-    else flags[a.slice(2, eq)] = a.slice(eq + 1)
+    if (eq !== -1) {
+      const k = a.slice(2, eq)
+      const v = a.slice(eq + 1)
+      flags[k] = v
+      if (MULTI_VALUE_FLAGS.has(k)) multiFlags[k].push(v)
+    } else {
+      const k = a.slice(2)
+      if (VALUE_FLAGS.has(k) && i + 1 < argv.length && !argv[i + 1].startsWith("--")) {
+        const v = argv[++i]
+        flags[k] = v
+        if (MULTI_VALUE_FLAGS.has(k)) multiFlags[k].push(v)
+      } else {
+        flags[k] = true
+      }
+    }
   }
-  return { cmd, sub, flags, positional }
+  return { cmd, sub, flags, multiFlags, args: positional }
 }
 
 function printHelp() {
@@ -37,8 +89,10 @@ Commands:
   dev                          Start single-project /~spec/ dev server (runs fail-open sync on boot)
   list                         List docs in a project KB (index.json shape or plain text)
   read <docPath>               Print raw markdown for a document inside docs/
-  comments                     List KB review comments from tmp/kb_comments.jsonl
-  check                        Run KB integrity checks (sources, ADRs, links, manifest, comments)
+  context <file|route...>      Resolve governing UI specs, accepted ADRs, Base Spec rules, and open comments
+  decide <docPath>             Append a dated decision entry to a doc's ## Decision Log (local CLI only)
+  comments                     List KB review comments (worktree-shared git common-dir or tmp/kb_comments.jsonl)
+  check                        Run KB integrity checks (sources, ADRs, links, manifest, comments, --base diff)
   sync                         Sync vendor/<tool> checkouts from spec.tools.lock.json (cooldown-throttled, fail-open)
   hooks <install|status>       Install or inspect .githooks auto-sync hooks
   inspect                      Inspect an existing repo for AI context, stack, and tools
@@ -74,6 +128,16 @@ Options:
   --quiet                      Suppress warning output during sync
   --status=STATE               Filter comments by status (open|resolved)
   --path=DOC                   Filter comments by document path
+  --base=REF                   Git base ref for check/context diff resolution (e.g. main)
+  --head=REF                   Git head ref for check/context diff resolution (default: HEAD)
+  --strict                     Promote diff-staleness & invalid Spec-Unchanged waivers to blocking
+  --file=PATH                  Target repo-relative source file for context (repeatable)
+  --route=ROUTE                Target UI route for context (repeatable)
+  --max-bytes=N                Maximum context bundle size in UTF-8 bytes (default: ${DEFAULT_CONTEXT_MAX_BYTES})
+  --decision=TEXT              Decision text for spec decide
+  --why=TEXT                   Rationale for spec decide
+  --ref=REF                    Optional reference (ADR/PR/issue) for spec decide
+  --date=YYYY-MM-DD            Optional date override for spec decide
   --fail-on=LEVEL              Severity threshold for check (high|med|low|none)
   --json                       Emit machine-readable JSON
 `)
@@ -85,7 +149,7 @@ function loadProjectFromFlags(flags) {
 }
 
 async function main() {
-  const { cmd, sub, flags } = parseArgs(process.argv.slice(2))
+  const { cmd, sub, flags, multiFlags, args } = parseArgs(process.argv.slice(2))
   if (cmd === "help" || flags.help) {
     printHelp()
     return
@@ -190,6 +254,9 @@ async function main() {
     const rogue = auditNoRogueHex([
       path.join(SPEC_ROOT, "src/server/render.mjs"),
       path.join(SPEC_ROOT, "src/server/styles.mjs"),
+      path.join(SPEC_ROOT, "src/server/client.mjs"),
+      path.join(SPEC_ROOT, "src/server/server.mjs"),
+      path.join(SPEC_ROOT, "src/server/project_handler.mjs"),
     ])
     const allOk = themeContrast.ok && fallbackContrast.ok && rogue.ok && theme.jsonMatchesCss
     if (action === "check") {
@@ -348,18 +415,111 @@ async function main() {
     return
   }
 
+  if (cmd === "context") {
+    const baseSpecFile = resolveBaseSpecFile(typeof flags["base-spec"] === "string" ? flags["base-spec"] : null)
+    const basePath = typeof flags["base-path"] === "string" ? flags["base-path"] : "/~spec"
+    if (flags.base === true) {
+      console.error("Missing git ref for --base")
+      process.exitCode = 2
+      return
+    }
+    if (flags.head === true) {
+      console.error("Missing git ref for --head")
+      process.exitCode = 2
+      return
+    }
+    if (flags["max-bytes"] === true) {
+      console.error("Missing integer value for --max-bytes")
+      process.exitCode = 2
+      return
+    }
+    const maxBytes = flags["max-bytes"] !== undefined ? Number(flags["max-bytes"]) : DEFAULT_CONTEXT_MAX_BYTES
+    const base = typeof flags.base === "string" ? flags.base : null
+    const head = typeof flags.head === "string" ? flags.head : "HEAD"
+    try {
+      const bundle = resolveContext(project, {
+        targets: args,
+        files: multiFlags.file,
+        routes: multiFlags.route,
+        base,
+        head,
+        maxBytes,
+        basePath,
+        baseSpecFile,
+        specRoot: SPEC_ROOT,
+      })
+      if (flags.json) {
+        console.log(JSON.stringify(bundle, null, 2))
+      } else {
+        process.stdout.write(formatContextMarkdown(bundle, { maxBytes }))
+      }
+    } catch (err) {
+      console.error(err?.message || String(err))
+      process.exitCode = err?.exitCode || 2
+    }
+    return
+  }
+
+  if (cmd === "decide") {
+    const docPath = args[0] || ""
+    try {
+      const res = decideDoc(project, {
+        docPath,
+        decision: typeof flags.decision === "string" ? flags.decision : "",
+        why: typeof flags.why === "string" ? flags.why : "",
+        ref: typeof flags.ref === "string" ? flags.ref : null,
+        date: typeof flags.date === "string" ? flags.date : null,
+      })
+      if (flags.json) {
+        console.log(JSON.stringify(res, null, 2))
+      } else {
+        console.log(`[spec decide] ${res.file}: ${res.bullet}`)
+      }
+    } catch (err) {
+      console.error(err?.message || String(err))
+      process.exitCode = 1
+    }
+    return
+  }
+
   if (cmd === "check") {
-    const res = checkKb(project)
-    const failOn = typeof flags["fail-on"] === "string" ? flags["fail-on"] : "med"
     const rank = { none: 99, high: 3, med: 2, low: 1 }
-    const thresh = rank[failOn] ?? 2
+    const failOn = flags["fail-on"] !== undefined ? String(flags["fail-on"]) : "med"
+    if (!(failOn in rank)) {
+      console.error(`Invalid --fail-on value "${failOn}" (expected high|med|low|none)`)
+      process.exitCode = 2
+      return
+    }
+    if (flags.base === true || (typeof flags.base === "string" && flags.base.trim().startsWith("-"))) {
+      console.error("Invalid or missing git ref for --base")
+      process.exitCode = 2
+      return
+    }
+    if (flags.head === true || (typeof flags.head === "string" && flags.head.trim().startsWith("-"))) {
+      console.error("Invalid or missing git ref for --head")
+      process.exitCode = 2
+      return
+    }
+    const base = typeof flags.base === "string" ? flags.base : null
+    const head = typeof flags.head === "string" ? flags.head : "HEAD"
+    const strict = Boolean(flags.strict)
+    let res
+    try {
+      res = checkKb(project, { base, head, strict })
+    } catch (err) {
+      console.error(err?.message || String(err))
+      process.exitCode = err?.exitCode || 2
+      return
+    }
+    const thresh = rank[failOn]
     const sevRank = { high: 3, med: 2, low: 1 }
     const failing = res.findings.filter(f => (sevRank[f.severity] || 0) >= thresh)
     const ok = failing.length === 0
     if (flags.json) {
-      console.log(JSON.stringify({ ok, failOn, ...res }, null, 2))
+      console.log(JSON.stringify({ ok, failOn, strict, ...res }, null, 2))
     } else {
-      console.log(`[spec check] ${project.slug} docs=${res.stats.totalDocs} adrs=${res.stats.adrs} openComments=${res.stats.openComments} ok=${ok}`)
+      const diffPart = res.diff ? ` base=${res.diff.base} changed=${res.diff.changedFiles.length} stale=${res.diff.staleDocs.length} waived=${res.diff.waived.length}` : ""
+      console.log(`[spec check] ${project.slug} docs=${res.stats.totalDocs} adrs=${res.stats.adrs} openComments=${res.stats.openComments}${diffPart} ok=${ok}`)
       for (const f of res.findings) {
         console.log(`  [${f.severity.toUpperCase()} ${f.kind}] ${f.file}: ${f.msg}`)
       }
