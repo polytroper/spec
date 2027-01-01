@@ -1,5 +1,5 @@
 // Zero hardcoded hex colors allowed in this file.
-// All styling comes from Indium (/~design/indium.css + /~design/tokens.css),
+// All styling comes from Indium (/~design/indium.css + /~design/tokens.css + /~design/indium.js),
 // or self-contained src/theme/fallback.css when /~design is absent on the host.
 import { SPEC_ROOT } from "../core/env.mjs"
 import { docHref, formatDocLabel, formatNavLabel } from "../core/kb.mjs"
@@ -108,7 +108,11 @@ function renderShell({
     script,
   ].filter(Boolean).join("\n")
   const scriptTag = scripts ? `<script>${scripts}</script>` : ""
-  const extraScripts = footerScripts ? `\n  ${footerScripts}` : ""
+  const indiumScript = cleanBase
+    ? `<script type="module" src="${escapeAttr(`${cleanBase}/indium.js`)}"></script>`
+    : ""
+  const extraScriptParts = [indiumScript, footerScripts].filter(Boolean)
+  const extraScripts = extraScriptParts.length ? `\n  ${extraScriptParts.join("\n  ")}` : ""
   return `<!DOCTYPE html>
 <html lang="en" data-indium-app="spec" data-indium-mode="${escapeAttr(safeMode)}">
 <head>

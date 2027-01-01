@@ -373,7 +373,7 @@ export function createSpecServer({
     }
 
     // Mount /~design (and legacy /~/design* -> 301 /~design*) BEFORE auth redirect middleware so public
-    // /~design/{tokens.css,indium.css,fonts/*,icons/*} return 200 unauthenticated while interactive /~design
+    // /~design/{tokens.css,indium.css,indium.js,fonts/*,icons/*} return 200 unauthenticated while interactive /~design
     // routes and APIs stay strictly fail-closed via createDesignAppHandler authorize().
     if (hasDesignAdapter && (pathname === "/~/design" || pathname.startsWith("/~/design/") || pathname === "/~design" || pathname.startsWith("/~design/"))) {
       const designMw = await getDesignMiddleware()

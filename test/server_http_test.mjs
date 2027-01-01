@@ -1191,6 +1191,7 @@ test("Indium unauthenticated /~design assets, light mode, fleet icons vs manimat
         for (const asset of [
           "/~design/tokens.css",
           "/~design/indium.css",
+          "/~design/indium.js",
           "/~design/fonts/inter.css",
           "/~design/icons/spec-favicon.svg",
           "/~design/icons/spec.svg",
@@ -1198,6 +1199,34 @@ test("Indium unauthenticated /~design assets, light mode, fleet icons vs manimat
           const r = await fetch(`${baseUrl}${asset}`, { redirect: "manual" })
           assert.equal(r.status, 200, `${asset} must return 200 unauthenticated, got ${r.status}`)
         }
+        const indiumJsRes = await fetch(`${baseUrl}/~design/indium.js`, { redirect: "manual" })
+        assert.equal(indiumJsRes.status, 200)
+        assert.equal(indiumJsRes.headers.get("content-type"), "text/javascript; charset=utf-8")
+        const indiumJsEtag = indiumJsRes.headers.get("etag")
+        assert.ok(indiumJsEtag, "expected ETag on /~design/indium.js")
+        const indiumJsBody = await indiumJsRes.text()
+        assert.match(indiumJsBody, /getAuraRadiusPx/)
+        assert.match(indiumJsBody, /data-in-card-ripple/)
+
+        const indiumJsNotMod = await fetch(`${baseUrl}/~design/indium.js`, {
+          headers: { "If-None-Match": indiumJsEtag },
+          redirect: "manual",
+        })
+        assert.equal(indiumJsNotMod.status, 304)
+
+        const indiumJsHead = await fetch(`${baseUrl}/~design/indium.js`, { method: "HEAD", redirect: "manual" })
+        assert.equal(indiumJsHead.status, 200)
+        assert.equal(indiumJsHead.headers.get("content-type"), "text/javascript; charset=utf-8")
+        assert.equal(await indiumJsHead.text(), "")
+
+        const indiumJsPost = await fetch(`${baseUrl}/~design/indium.js`, { method: "POST", redirect: "manual" })
+        assert.notEqual(indiumJsPost.status, 200, "POST /~design/indium.js must remain fail-closed")
+        assert.ok(indiumJsPost.status === 401 || indiumJsPost.status === 302, `expected 401 or 302, got ${indiumJsPost.status}`)
+
+        const indiumCssBody = await (await fetch(`${baseUrl}/~design/indium.css`, { redirect: "manual" })).text()
+        assert.match(indiumCssBody, /--in-divider-l:\s*28;/)
+        assert.match(indiumCssBody, /data-in-card-ripple="1"/)
+
         const maniIcon = await fetch(`${baseUrl}/~design/icons/manimator.svg`, { redirect: "manual" })
         assert.equal(maniIcon.status, 404)
         const apiState = await fetch(`${baseUrl}/~design/api/state`, { redirect: "manual" })
@@ -1210,6 +1239,7 @@ test("Indium unauthenticated /~design assets, light mode, fleet icons vs manimat
         assert.match(statusHtml, /data-indium-app="spec" data-indium-mode="dark"/)
         assert.match(statusHtml, /href="\/~design\/tokens\.css"/)
         assert.match(statusHtml, /href="\/~design\/indium\.css"/)
+        assert.match(statusHtml, /<script type="module" src="\/~design\/indium\.js"><\/script>/)
         assert.match(statusHtml, /href="\/~design\/icons\/spec-favicon\.svg"/)
         assert.match(statusHtml, /data-fleet-icon="spec"/)
       }
@@ -1228,6 +1258,7 @@ test("Indium unauthenticated /~design assets, light mode, fleet icons vs manimat
         }),
       async baseUrl => {
         const html = await (await fetch(`${baseUrl}/`)).text()
+        assert.match(html, /<script type="module" src="\/~design\/indium\.js"><\/script>/)
         assert.match(html, /data-card-icon="spec"/)
         assert.match(html, /data-fleet-icon="spec"/)
         assert.match(html, /data-card-icon="dash"/)
@@ -1236,13 +1267,18 @@ test("Indium unauthenticated /~design assets, light mode, fleet icons vs manimat
         assert.doesNotMatch(html, /data-fleet-icon="manimator"/)
         assert.doesNotMatch(html, /data-card-icon="manimator"/)
 
+        for (const route of ["/spec/", "/~spec/", "/base", "/setup"]) {
+          const routeHtml = await (await fetch(`${baseUrl}${route}`)).text()
+          assert.match(routeHtml, /<script type="module" src="\/~design\/indium\.js"><\/script>/, `expected indium.js on ${route}`)
+        }
+
         const lightHtml = await (await fetch(`${baseUrl}/?mode=light`)).text()
         assert.match(lightHtml, /data-indium-mode="light"/)
         assert.match(lightHtml, /spec-favicon\.svg\?mode=light/)
       }
     )
 
-    // 3. Embedded /~spec/ on Hack Club manimator emits ZERO /~design/ URLs and renders self-contained fallback CSS
+    // 3. Embedded /~spec/ on Hack Club manimator emits ZERO /~design/ or indium.js URLs and renders self-contained fallback CSS
     const maniMw = createSpecMiddleware({ rootDir: manimatorDir, autoSync: false })
     await withEphemeralServer(
       () => http.createServer((req, res) => maniMw(req, res, () => { res.writeHead(404); res.end("not found") })),
@@ -1251,11 +1287,40 @@ test("Indium unauthenticated /~design assets, light mode, fleet icons vs manimat
         assert.equal(res.status, 200)
         const html = await res.text()
         assert.ok(!html.includes("/~design/"), "embedded manimator /~spec/ must never reference /~design/")
+        assert.ok(!html.includes("indium.js"), "embedded manimator /~spec/ must never reference indium.js")
         assert.match(html, /--in-shell:/)
         assert.match(html, /class="in-app-shell in-shell"/)
         assert.match(html, /class="in-tree-link kb__link/)
         assert.match(html, /data-card-monogram="manimator"/)
         assert.doesNotMatch(html, /data-fleet-icon="manimator"/)
+      }
+    )
+
+    // 4. Embedded /~spec/ on a personal repo WITH design.config.json + vendor/design emits /~design/indium.js;
+    //    without designAssetsBase it emits zero /~design/ or indium.js tags.
+    const designHostDir = path.join(tmp, "design-host")
+    fs.mkdirSync(path.join(designHostDir, "docs"), { recursive: true })
+    fs.writeFileSync(path.join(designHostDir, "docs/README.md"), "# Design Host\n\nBody.\n")
+    fs.writeFileSync(path.join(designHostDir, "design.config.json"), JSON.stringify({ palette: "indium", design: "indium", app: "dash", basePath: "/~design" }))
+    fs.mkdirSync(path.join(designHostDir, "vendor/design/systems/indium/raw"), { recursive: true })
+    fs.mkdirSync(path.join(designHostDir, "vendor/design/adapters"), { recursive: true })
+    fs.writeFileSync(path.join(designHostDir, "vendor/design/systems/indium/raw/system.css"), "/* stub */\n")
+    fs.writeFileSync(path.join(designHostDir, "vendor/design/adapters/node.mjs"), "export function createDesignMiddleware(){}\n")
+    const designHostMw = createSpecMiddleware({ rootDir: designHostDir, autoSync: false })
+    await withEphemeralServer(
+      () => http.createServer((req, res) => designHostMw(req, res, () => { res.writeHead(404); res.end("not found") })),
+      async baseUrl => {
+        const html = await (await fetch(`${baseUrl}/~spec/`)).text()
+        assert.match(html, /<script type="module" src="\/~design\/indium\.js"><\/script>/)
+      }
+    )
+    const noDesignHostMw = createSpecMiddleware({ rootDir: personalDir, autoSync: false })
+    await withEphemeralServer(
+      () => http.createServer((req, res) => noDesignHostMw(req, res, () => { res.writeHead(404); res.end("not found") })),
+      async baseUrl => {
+        const html = await (await fetch(`${baseUrl}/~spec/`)).text()
+        assert.ok(!html.includes("/~design/"), "embedded personal host without vendor/design must not reference /~design/")
+        assert.ok(!html.includes("indium.js"), "embedded personal host without vendor/design must not reference indium.js")
       }
     )
   } finally {

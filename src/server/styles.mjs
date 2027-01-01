@@ -934,7 +934,9 @@ main[tabindex="-1"]:focus-visible {
   overflow-wrap: normal;
 }
 .prose hr {
-  border: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
   border-top: 1px solid var(--in-rule-subtle);
   margin: 22px 0;
 }
@@ -1337,7 +1339,7 @@ mark.kb-hl--flash {
   }
   .kb__nav,
   .kb__comments {
-    position: static;
+    position: relative;
     max-height: none;
   }
   .kb__nav { padding: 10px 12px; }
@@ -1407,7 +1409,9 @@ mark.kb-hl--flash {
     justify-content: flex-start;
   }
   .topbar__inner--collapsible .topbar__right .toolkit-menu__list {
-    position: static;
+    position: relative;
+    top: auto;
+    right: auto;
     margin-top: 6px;
     width: 100%;
     max-width: none;
