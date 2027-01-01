@@ -7,6 +7,7 @@ import { gitOut, gitRun, isGitRepo, listSubmodules } from "./git.mjs"
 
 export const DEFAULT_SYNC_COOLDOWN_SEC = 21600
 export const SYNC_HOOK_MARKER = "# spec-auto-sync"
+export const PRE_COMMIT_GUARD_MARKER = "# spec-no-submodules"
 export const SYNC_HOOK_NAMES = ["post-checkout", "post-merge"]
 export const SYNC_STATE_REL = "tmp/spec-sync-state.json"
 
@@ -776,10 +777,17 @@ export function materializeToolCheckout({
 }
 
 export function ensureVendorToolGitignore(rootDir, extraLines = []) {
-  const giPath = path.join(path.resolve(rootDir), ".gitignore")
+  const absRoot = path.resolve(rootDir)
+  const giPath = path.join(absRoot, ".gitignore")
   const existing = fs.existsSync(giPath) ? fs.readFileSync(giPath, "utf8") : ""
   const present = new Set(existing.split(/\r?\n/).map(l => l.trim()))
-  const desired = [...extraLines, ...VENDOR_TOOL_GITIGNORE_LINES]
+  const lock = readToolsLock(absRoot)
+  const lockLines = lock
+    ? Object.values(lock.tools || {})
+        .map(t => (t && t.path ? "/" + String(t.path).replace(/^\/+|\/+$/g, "") + "/" : ""))
+        .filter(Boolean)
+    : []
+  const desired = [...new Set([...extraLines, ...VENDOR_TOOL_GITIGNORE_LINES, ...lockLines])]
   const missing = desired.filter(l => l && !present.has(l))
   if (!missing.length) return false
   const next = (existing ? existing.trimEnd() + "\n" : "") + missing.join("\n") + "\n"
@@ -1076,6 +1084,16 @@ function migrateManagedSubmodules({
       gitRun(["config", "--local", "--remove-section", `submodule.${secName}`], absRoot)
       migratedNames.add(secName)
     }
+    const gitDirForMod = gitOut(["rev-parse", "--git-dir"], absRoot)
+    if (gitDirForMod) {
+      const absGitDirForMod = path.isAbsolute(gitDirForMod) ? gitDirForMod : path.resolve(absRoot, gitDirForMod)
+      for (const secName of sectionNames) {
+        const modDir = path.join(absGitDirForMod, "modules", secName)
+        if (fs.existsSync(modDir)) {
+          try { fs.rmSync(modDir, { recursive: true, force: true }) } catch {}
+        }
+      }
+    }
     removedVendorPaths.add(relPath)
     nextTools[id] = {
       path: relPath,
@@ -1140,6 +1158,8 @@ function migrateManagedSubmodules({
       "bin/spec-sync",
       ".githooks/post-checkout",
       ".githooks/post-merge",
+      ".githooks/pre-commit",
+      ".githooks/pre-commit.local",
     ].filter(rel => fs.existsSync(path.join(absRoot, rel)))
     if (stageCandidates.length) {
       gitRun(["add", "--", ...stageCandidates], absRoot)
@@ -1932,6 +1952,59 @@ export function installSyncHooks({ rootDir = process.cwd() } = {}) {
     fs.writeFileSync(target, script, { mode: 0o755 })
     fs.chmodSync(target, 0o755)
     installed.push(`.githooks/${name}`)
+  }
+
+  // Install pre-commit guard that blocks committing .gitmodules or mode 160000 gitlinks (ADR-0013).
+  {
+    const name = "pre-commit"
+    const target = path.join(hooksDir, name)
+    const localChain = `${target}.local`
+
+    if (fs.existsSync(target)) {
+      const existing = fs.readFileSync(target, "utf8")
+      if (!existing.includes(PRE_COMMIT_GUARD_MARKER) && !fs.existsSync(localChain)) {
+        fs.renameSync(target, localChain)
+        try { fs.chmodSync(localChain, 0o755) } catch {}
+      }
+    } else if (absGitDir && prevHooksPath !== ".githooks") {
+      const gitHook = path.join(absGitDir, "hooks", name)
+      if (fs.existsSync(gitHook) && !fs.existsSync(localChain)) {
+        const existing = fs.readFileSync(gitHook, "utf8")
+        if (!existing.includes(PRE_COMMIT_GUARD_MARKER)) {
+          fs.copyFileSync(gitHook, localChain)
+          try { fs.chmodSync(localChain, 0o755) } catch {}
+        }
+      }
+    }
+
+    const preCommitScript = [
+      "#!/usr/bin/env bash",
+      PRE_COMMIT_GUARD_MARKER,
+      "set -euo pipefail",
+      `HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"`,
+      "if [ -z \"${SPEC_ALLOW_SUBMODULES:-}\" ]; then",
+      "  if git diff --cached --name-only --diff-filter=AM -- .gitmodules 2>/dev/null | grep -q .; then",
+      "    echo \"[spec pre-commit] ERROR: Committing .gitmodules is forbidden (ADR-0013).\" >&2",
+      "    echo 'Use spec.tools.lock.json + spec sync instead, or run: spec sync --migrate-submodules' >&2",
+      "    exit 1",
+      "  fi",
+      "  GITLINKS=\"$(git diff --cached --raw --diff-filter=AM 2>/dev/null | awk '$2 == \"160000\" {print $6}')\"",
+      "  if [ -n \"$GITLINKS\" ]; then",
+      "    echo \"[spec pre-commit] ERROR: Committing git submodule gitlinks (mode 160000) is forbidden (ADR-0013):\" >&2",
+      "    echo \"$GITLINKS\" >&2",
+      "    echo 'Use spec.tools.lock.json + spec sync instead, or run: spec sync --migrate-submodules' >&2",
+      "    exit 1",
+      "  fi",
+      "fi",
+      `if [ -x "$HOOK_DIR/pre-commit.local" ]; then`,
+      `  "$HOOK_DIR/pre-commit.local" "$@"`,
+      "fi",
+      "",
+    ].join("\n")
+
+    fs.writeFileSync(target, preCommitScript, { mode: 0o755 })
+    fs.chmodSync(target, 0o755)
+    installed.push(".githooks/pre-commit")
   }
 
   gitRun(["config", "--local", "core.hooksPath", ".githooks"], absRoot)

@@ -8,6 +8,7 @@ import {
   TOOLS_LOCK_FILE,
   VENDOR_TOOL_GITIGNORE_LINES,
   defaultToolsForOwnership,
+  ensureVendorToolGitignore,
   installSyncHooks,
   isMaterializedAtCommit,
   readToolsLock,
@@ -580,5 +581,78 @@ test("--migrate-submodules preserves on-disk files and vendor/javascript/, remov
     if (prevCacheEnv === undefined) delete process.env.SPEC_CACHE_DIR
     else process.env.SPEC_CACHE_DIR = prevCacheEnv
     fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test("pre-commit hook blocks .gitmodules and mode 160000 gitlinks, chains pre-commit.local, and ensureVendorToolGitignore tracks future lockfile tools", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "spec-precommit-test-"))
+  try {
+    git(["init", "-b", "main"], dir, process.env)
+    git(["config", "user.name", "Test User"], dir, process.env)
+    git(["config", "user.email", "test@example.com"], dir, process.env)
+    const existingHookDir = path.join(dir, ".githooks")
+    fs.mkdirSync(existingHookDir, { recursive: true })
+    fs.writeFileSync(
+      path.join(existingHookDir, "pre-commit"),
+      "#!/usr/bin/env bash\nif [ -n \"${FAIL_LOCAL_HOOK:-}\" ]; then echo local-failed >&2; exit 42; fi\necho local-ok\n",
+      { mode: 0o755 }
+    )
+
+    const res = installSyncHooks({ rootDir: dir })
+    assert.equal(res.ok, true)
+    assert.ok(fs.existsSync(path.join(dir, ".githooks/pre-commit")))
+    assert.ok(fs.existsSync(path.join(dir, ".githooks/pre-commit.local")))
+
+    // Normal commit succeeds and runs chained pre-commit.local
+    fs.writeFileSync(path.join(dir, "hello.txt"), "hi\n")
+    git(["add", "hello.txt"], dir, process.env)
+    git(["commit", "-m", "normal commit"], dir, process.env)
+
+    // Chained pre-commit.local failure blocks commit
+    fs.writeFileSync(path.join(dir, "hello.txt"), "hi2\n")
+    git(["add", "hello.txt"], dir, process.env)
+    assert.throws(
+      () => git(["commit", "-m", "should fail local"], dir, { ...process.env, FAIL_LOCAL_HOOK: "1" }),
+      /local-failed/
+    )
+    git(["reset", "--hard", "HEAD"], dir, process.env)
+
+    // Staging .gitmodules is blocked
+    fs.writeFileSync(path.join(dir, ".gitmodules"), "[submodule \"vendor/foo\"]\n\tpath = vendor/foo\n\turl = https://example.com/foo.git\n")
+    git(["add", ".gitmodules"], dir, process.env)
+    assert.throws(
+      () => git(["commit", "-m", "add gitmodules"], dir, process.env),
+      /Committing \.gitmodules is forbidden/
+    )
+    git(["rm", "-f", ".gitmodules"], dir, process.env)
+
+    // Staging a mode 160000 gitlink is blocked
+    const headSha = git(["rev-parse", "HEAD"], dir, process.env)
+    git(["update-index", "--add", "--cacheinfo", `160000,${headSha},vendor/sneaky`], dir, process.env)
+    assert.throws(
+      () => git(["commit", "-m", "add gitlink"], dir, process.env),
+      /git submodule gitlinks \(mode 160000\) is forbidden/
+    )
+    git(["rm", "--cached", "-f", "vendor/sneaky"], dir, process.env)
+
+    // Future custom tool in spec.tools.lock.json is automatically added to .gitignore
+    fs.writeFileSync(
+      path.join(dir, "spec.tools.lock.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        tools: {
+          futuretool: {
+            path: "vendor/futuretool",
+            repoUrl: "https://github.com/polytroper/futuretool.git",
+            commit: headSha,
+          },
+        },
+      }, null, 2) + "\n"
+    )
+    ensureVendorToolGitignore(dir)
+    const gi = fs.readFileSync(path.join(dir, ".gitignore"), "utf8")
+    assert.match(gi, /^\/vendor\/futuretool\/$/m)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
   }
 })
