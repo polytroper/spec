@@ -924,6 +924,9 @@ main[tabindex="-1"]:focus-visible {
   border-radius: var(--in-r-xs);
   overflow-wrap: anywhere;
 }
+.prose a code {
+  color: inherit;
+}
 .prose pre {
   margin: 8px 0 14px;
   padding: 14px 16px;

@@ -31,7 +31,10 @@ function makeFixtureRepo() {
   fs.writeFileSync(path.join(dir, "src/app.js"), "console.log('hi')\n")
   fs.writeFileSync(path.join(dir, "docs/README.md"), "# Fixture\n\nSee [principles](engineering-principles.md) and [ADR 0001](decisions/0001-init.md).\n")
   fs.writeFileSync(path.join(dir, "docs/engineering-principles.md"), "# Principles\n\nKeep it simple.\n")
-  fs.writeFileSync(path.join(dir, "docs/ui/README.md"), "<!-- sources: src/app.js -->\n\n# UI Guides\n")
+  fs.writeFileSync(
+    path.join(dir, "docs/ui/README.md"),
+    "<!-- sources: src/app.js -->\n\n# UI Guides\n\nCopy [`template.md`](template.md) when adding a new surface; see [`MAINTAINING.md`](MAINTAINING.md) for screenshot and verification rules.\n"
+  )
   fs.writeFileSync(path.join(dir, "docs/ui/MAINTAINING.md"), "# Maintaining\n")
   fs.writeFileSync(path.join(dir, "docs/ui/template.md"), "<!-- sources: src/app.js -->\n\n# Template\n\n## Purpose\n\n## Expected User Interactions\n\n## Decision Log\n")
   fs.writeFileSync(path.join(dir, "docs/ui/editor/README.md"), "<!-- sources: src/app.js -->\n\n# Editor\n\n## Purpose\n\nEdit scenes.\n\n## Expected User Interactions\n\n- Click controls.\n\n## Decision Log\n\n- **2026-12-26:** Initial editor spec.\n\n![Shot](images/ok.png)\n\n![Missing shot](images/missing.png)\n")
@@ -86,6 +89,15 @@ test("doc tree, link rewriting, figure promotion, placeholders, and sources foot
     const readme = renderKbDocument(project, "README.md", { basePath: "/demo" })
     assert.match(readme.html, /href="\/demo\/engineering-principles"/)
     assert.match(readme.html, /href="\/demo\/decisions\/0001-init"/)
+
+    const uiReadme = renderKbDocument(project, "ui/README.md", { basePath: "/spec" })
+    assert.ok(uiReadme)
+    assert.match(
+      uiReadme.html,
+      /Copy <a href="\/spec\/ui\/template"><code>template\.md<\/code><\/a> when adding a new surface; see <a href="\/spec\/ui\/MAINTAINING"><code>MAINTAINING\.md<\/code><\/a> for screenshot and verification rules\./
+    )
+    assert.ok(renderKbDocument(project, "ui/template", { basePath: "/spec" }))
+    assert.ok(renderKbDocument(project, "ui/MAINTAINING", { basePath: "/spec" }))
 
     const crumbs = buildBreadcrumbs(project.docsRoot, "ui/editor/README.md", "/demo")
     assert.deepEqual(crumbs, [

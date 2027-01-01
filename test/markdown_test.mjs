@@ -107,3 +107,46 @@ test("renderMarkdown preserves HTML comments inside code spans and fences while 
   assert.doesNotMatch(html, /multiline/)
   assert.match(html, /Stray ` backtick before  end\./)
 })
+
+test("renderMarkdown preserves code spans, images, formatting, and safe attributes inside link labels", () => {
+  const md = [
+    "Copy [`template.md`](template.md) when adding a new surface; see [`MAINTAINING.md`](MAINTAINING.md) for screenshot and verification rules.",
+    "",
+    "Underscores: [`_template.md`](_template.md) and [`foo_bar_baz.md`](foo_bar_baz.md).",
+    "",
+    "Multi-tick and brackets: [`` `arr[0]` ``](doc.md) and [`arr[0]`](arr.md).",
+    "",
+    "Mixed label: [See **bold** *em* ~~old~~ `a.md` and `b.md`](mix.md).",
+    "",
+    "Bold wrap: **See [`template.md`](template.md)**.",
+    "",
+    "| Ref | Link |",
+    "| --- | --- |",
+    "| Template | [`template.md`](template.md) |",
+    "",
+    "Linked image: [![Badge](badge.png)](https://example.com)",
+    "",
+    "URL label: [https://example.com](https://target.example)",
+    "",
+    "XSS: [`<script>alert(1)</script>`](javascript:alert(2)) and [<em>x</em>](doc.md).",
+    "",
+    'Attrs: ![Preview of `spec`](shot.png) and [x](y.md "see `z`").',
+  ].join("\n")
+
+  const html = renderMarkdown(md)
+  assert.match(html, /Copy <a href="template\.md"><code>template\.md<\/code><\/a> when adding a new surface; see <a href="MAINTAINING\.md"><code>MAINTAINING\.md<\/code><\/a> for screenshot and verification rules\./)
+  assert.match(html, /<a href="_template\.md"><code>_template\.md<\/code><\/a> and <a href="foo_bar_baz\.md"><code>foo_bar_baz\.md<\/code><\/a>\./)
+  assert.doesNotMatch(html, /<em>bar<\/em>/)
+  assert.match(html, /<a href="doc\.md"><code>`arr\[0\]`<\/code><\/a>/)
+  assert.match(html, /<a href="arr\.md"><code>arr\[0\]<\/code><\/a>/)
+  assert.match(html, /<a href="mix\.md">See <strong>bold<\/strong> <em>em<\/em> <del>old<\/del> <code>a\.md<\/code> and <code>b\.md<\/code><\/a>/)
+  assert.match(html, /<strong>See <a href="template\.md"><code>template\.md<\/code><\/a><\/strong>/)
+  assert.match(html, /<td><a href="template\.md"><code>template\.md<\/code><\/a><\/td>/)
+  assert.match(html, /<a href="https:\/\/example\.com"><img src="badge\.png" alt="Badge"><\/a>/)
+  assert.match(html, /<a href="https:\/\/target\.example">https:\/\/example\.com<\/a>/)
+  assert.doesNotMatch(html, /<a\b[^>]*>(?:(?!<\/a>).)*<a\b/i)
+  assert.match(html, /<a href="#"><code>&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/code><\/a>/)
+  assert.match(html, /<a href="doc\.md">&lt;em&gt;x&lt;\/em&gt;<\/a>/)
+  assert.match(html, /<img src="shot\.png" alt="Preview of spec">/)
+  assert.match(html, /<a href="y\.md" title="see `z`">x<\/a>/)
+})

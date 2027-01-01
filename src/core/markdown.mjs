@@ -167,13 +167,43 @@ export function stripCodeFromMarkdown(md) {
   return scanMarkdownCodeAware(md, { stripComments: false, stripCode: true })
 }
 
+function applyInlineFormatting(escapedText) {
+  let text = escapedText
+  // Strikethrough ~~text~~
+  text = text.replace(/~~([^~\n]+)~~/g, "<del>$1</del>")
+
+  // Bold **text** or __text__ (word-boundary safe for underscores)
+  text = text.replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>")
+  text = text.replace(/(^|[^\p{L}\p{N}_])__([^_]+?)__(?=[^\p{L}\p{N}_]|$)/gu, "$1<strong>$2</strong>")
+
+  // Italic *text* or _text_ (word-boundary safe for snake_case)
+  text = text.replace(/\*([^*\n]+?)\*/g, "<em>$1</em>")
+  text = text.replace(/(^|[^\p{L}\p{N}_])_([^_\n]+?)_(?=[^\p{L}\p{N}_]|$)/gu, "$1<em>$2</em>")
+  return text
+}
+
 function renderInline(raw) {
   let text = String(raw ?? "")
   const slots = []
-  const hold = html => {
+  const hold = (html, { plain = null, raw: rawSrc = null } = {}) => {
     const token = `\x00SLOT${slots.length}\x00`
-    slots.push(html)
+    slots.push({ html, plain, raw: rawSrc })
     return token
+  }
+  const restoreSlots = (str, field = "html") => {
+    let out = str
+    for (let pass = 0; pass < 8 && out.includes("\x00SLOT"); pass++) {
+      const next = out.replace(/\x00SLOT(\d+)\x00/g, (_, idx) => {
+        const entry = slots[Number(idx)]
+        if (!entry) return ""
+        if (field === "plain") return entry.plain ?? entry.raw ?? ""
+        if (field === "raw") return entry.raw ?? entry.plain ?? ""
+        return entry.html
+      })
+      if (next === out) break
+      out = next
+    }
+    return out
   }
 
   // Code spans (multi-backtick aware, exact-length matching)
@@ -185,11 +215,12 @@ function renderInline(raw) {
       const tickLen = end - i
       const closeIdx = findClosingBackticks(text, end, tickLen)
       if (closeIdx !== -1) {
+        const rawSpan = text.slice(i, closeIdx + tickLen)
         let inner = text.slice(end, closeIdx)
         if (inner.length >= 2 && inner.startsWith(" ") && inner.endsWith(" ") && /\S/.test(inner)) {
           inner = inner.slice(1, -1)
         }
-        codeOut += hold(`<code>${escapeHtml(inner)}</code>`)
+        codeOut += hold(`<code>${escapeHtml(inner)}</code>`, { plain: inner, raw: rawSpan })
         i = closeIdx + tickLen
         continue
       }
@@ -203,17 +234,25 @@ function renderInline(raw) {
   text = codeOut
 
   // Images ![alt](src "title")
-  text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (_, alt, src, title) => {
-    const safeSrc = sanitizeUrl(src)
-    const titleAttr = title ? ` title="${escapeAttr(title)}"` : ""
-    return hold(`<img src="${escapeAttr(safeSrc)}" alt="${escapeAttr(alt)}"${titleAttr}>`)
+  text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (full, alt, src, title) => {
+    const plainAlt = restoreSlots(alt, "plain")
+    const safeSrc = sanitizeUrl(restoreSlots(src, "raw"))
+    const titleAttr = title ? ` title="${escapeAttr(restoreSlots(title, "raw"))}"` : ""
+    return hold(`<img src="${escapeAttr(safeSrc)}" alt="${escapeAttr(plainAlt)}"${titleAttr}>`, {
+      plain: plainAlt,
+      raw: restoreSlots(full, "raw"),
+    })
   })
 
   // Links [label](href "title")
-  text = text.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (_, label, href, title) => {
-    const safeHref = sanitizeUrl(href)
-    const titleAttr = title ? ` title="${escapeAttr(title)}"` : ""
-    return hold(`<a href="${escapeAttr(safeHref)}"${titleAttr}>${renderInline(label)}</a>`)
+  text = text.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (full, label, href, title) => {
+    const safeHref = sanitizeUrl(restoreSlots(href, "raw"))
+    const titleAttr = title ? ` title="${escapeAttr(restoreSlots(title, "raw"))}"` : ""
+    const formattedLabel = applyInlineFormatting(escapeHtml(label))
+    return hold(`<a href="${escapeAttr(safeHref)}"${titleAttr}>${formattedLabel}</a>`, {
+      plain: restoreSlots(label, "plain"),
+      raw: restoreSlots(full, "raw"),
+    })
   })
 
   // Autolinks <https://...>
@@ -236,23 +275,10 @@ function renderInline(raw) {
     return `${pre}${hold(`<a href="${escapeAttr(sanitizeUrl(clean))}">${clean}</a>`)}${trailing}`
   })
 
-  // Strikethrough ~~text~~
-  text = text.replace(/~~([^~\n]+)~~/g, "<del>$1</del>")
-
-  // Bold **text** or __text__ (word-boundary safe for underscores)
-  text = text.replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>")
-  text = text.replace(/(^|[^\p{L}\p{N}_])__([^_]+?)__(?=[^\p{L}\p{N}_]|$)/gu, "$1<strong>$2</strong>")
-
-  // Italic *text* or _text_ (word-boundary safe for snake_case)
-  text = text.replace(/\*([^*\n]+?)\*/g, "<em>$1</em>")
-  text = text.replace(/(^|[^\p{L}\p{N}_])_([^_\n]+?)_(?=[^\p{L}\p{N}_]|$)/gu, "$1<em>$2</em>")
+  text = applyInlineFormatting(text)
 
   // Restore protected slots (handle nested slots safely)
-  let out = text
-  for (let pass = 0; pass < 4 && out.includes("\x00SLOT"); pass++) {
-    out = out.replace(/\x00SLOT(\d+)\x00/g, (_, idx) => slots[Number(idx)] ?? "")
-  }
-  return out
+  return restoreSlots(text, "html")
 }
 
 function splitTableRow(line) {
