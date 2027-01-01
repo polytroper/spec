@@ -24,6 +24,7 @@ import {
 const FILE_PROTO_ENV = {
   ...process.env,
   GIT_CONFIG_COUNT: "1",
+  SPEC_ALLOW_SUBMODULES: "1",
   GIT_CONFIG_KEY_0: "protocol.file.allow",
   GIT_CONFIG_VALUE_0: "always",
 }
@@ -45,9 +46,11 @@ test("syncTools pulls updates unstaged, respects cooldown, supports --check and 
   const prevEnv = process.env.GIT_CONFIG_COUNT
   const prevKey = process.env.GIT_CONFIG_KEY_0
   const prevVal = process.env.GIT_CONFIG_VALUE_0
+  const prevAllow = process.env.SPEC_ALLOW_SUBMODULES
   process.env.GIT_CONFIG_COUNT = "1"
   process.env.GIT_CONFIG_KEY_0 = "protocol.file.allow"
   process.env.GIT_CONFIG_VALUE_0 = "always"
+  process.env.SPEC_ALLOW_SUBMODULES = "1"
 
   try {
     git(["init", "--bare", "-b", "main", bare], tmp)
@@ -585,11 +588,12 @@ test("--migrate-submodules preserves on-disk files and vendor/javascript/, remov
 })
 
 test("pre-commit hook blocks .gitmodules and mode 160000 gitlinks, chains pre-commit.local, and ensureVendorToolGitignore tracks future lockfile tools", () => {
+  const hookEnv = { ...hookEnv, SPEC_ALLOW_SUBMODULES: "" }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "spec-precommit-test-"))
   try {
-    git(["init", "-b", "main"], dir, process.env)
-    git(["config", "user.name", "Test User"], dir, process.env)
-    git(["config", "user.email", "test@example.com"], dir, process.env)
+    git(["init", "-b", "main"], dir, hookEnv)
+    git(["config", "user.name", "Test User"], dir, hookEnv)
+    git(["config", "user.email", "test@example.com"], dir, hookEnv)
     const existingHookDir = path.join(dir, ".githooks")
     fs.mkdirSync(existingHookDir, { recursive: true })
     fs.writeFileSync(
@@ -605,35 +609,35 @@ test("pre-commit hook blocks .gitmodules and mode 160000 gitlinks, chains pre-co
 
     // Normal commit succeeds and runs chained pre-commit.local
     fs.writeFileSync(path.join(dir, "hello.txt"), "hi\n")
-    git(["add", "hello.txt"], dir, process.env)
-    git(["commit", "-m", "normal commit"], dir, process.env)
+    git(["add", "hello.txt"], dir, hookEnv)
+    git(["commit", "-m", "normal commit"], dir, hookEnv)
 
     // Chained pre-commit.local failure blocks commit
     fs.writeFileSync(path.join(dir, "hello.txt"), "hi2\n")
-    git(["add", "hello.txt"], dir, process.env)
+    git(["add", "hello.txt"], dir, hookEnv)
     assert.throws(
-      () => git(["commit", "-m", "should fail local"], dir, { ...process.env, FAIL_LOCAL_HOOK: "1" }),
+      () => git(["commit", "-m", "should fail local"], dir, { ...hookEnv, FAIL_LOCAL_HOOK: "1" }),
       /local-failed/
     )
-    git(["reset", "--hard", "HEAD"], dir, process.env)
+    git(["reset", "--hard", "HEAD"], dir, hookEnv)
 
     // Staging .gitmodules is blocked
     fs.writeFileSync(path.join(dir, ".gitmodules"), "[submodule \"vendor/foo\"]\n\tpath = vendor/foo\n\turl = https://example.com/foo.git\n")
-    git(["add", ".gitmodules"], dir, process.env)
+    git(["add", ".gitmodules"], dir, hookEnv)
     assert.throws(
-      () => git(["commit", "-m", "add gitmodules"], dir, process.env),
+      () => git(["commit", "-m", "add gitmodules"], dir, hookEnv),
       /Committing \.gitmodules is forbidden/
     )
-    git(["rm", "-f", ".gitmodules"], dir, process.env)
+    git(["rm", "-f", ".gitmodules"], dir, hookEnv)
 
     // Staging a mode 160000 gitlink is blocked
-    const headSha = git(["rev-parse", "HEAD"], dir, process.env)
-    git(["update-index", "--add", "--cacheinfo", `160000,${headSha},vendor/sneaky`], dir, process.env)
+    const headSha = git(["rev-parse", "HEAD"], dir, hookEnv)
+    git(["update-index", "--add", "--cacheinfo", `160000,${headSha},vendor/sneaky`], dir, hookEnv)
     assert.throws(
-      () => git(["commit", "-m", "add gitlink"], dir, process.env),
+      () => git(["commit", "-m", "add gitlink"], dir, hookEnv),
       /git submodule gitlinks \(mode 160000\) is forbidden/
     )
-    git(["rm", "--cached", "-f", "vendor/sneaky"], dir, process.env)
+    git(["rm", "--cached", "-f", "vendor/sneaky"], dir, hookEnv)
 
     // Future custom tool in spec.tools.lock.json is automatically added to .gitignore
     fs.writeFileSync(
