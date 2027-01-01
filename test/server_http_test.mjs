@@ -998,7 +998,8 @@ test("topbar collapses on multi-link routes, stays uncollapsed on single-link ro
         assert.match(html, /<noscript><style>\.topbar__inner--collapsible \.topbar__right\{display:flex!important\}\.topbar__toggle\{display:none!important\}<\/style><\/noscript>/, `${route} missing noscript fallback`)
         assert.match(html, /querySelector\("\[data-nav-toggle\]"\)/, `${route} missing TOPBAR_CLIENT_JS`)
         assert.match(html, /@media \(max-width: 640px\), \(max-width: 900px\) and \(max-height: 480px\) \{\s*\.topbar \{ position: static; \}/, `${route} missing static topbar media query`)
-        assert.match(html, /\.topbar__inner--collapsible\.is-open \.topbar__right/, `${route} missing open drawer CSS`)
+        assert.match(html, /@media \(max-width: 640px\) \{[\s\S]*?\.topbar__inner--collapsible \{[^}]*position: relative;/, `${route} missing positioned collapsible topbar wrapper`)
+        assert.match(html, /\.topbar__inner--collapsible\.is-open \.topbar__right \{[^}]*position: absolute;[^}]*z-index: 60;[^}]*background-color: var\(--in-raised\);[^}]*border: 1px solid var\(--in-control-border\);/, `${route} missing anchored overlay Menu dropdown CSS`)
       }
 
       for (const route of ["/~auth/status", "/__auth/status", "/does-not-exist"]) {
@@ -1075,6 +1076,8 @@ test("KB sidebar collapses secondary groups by default, expands active branch, a
       assert.doesNotMatch(overviewHtml, /<details class="in-tree-group kb__dgroup" open/)
 
       assert.match(overviewHtml, /\.kb__dgroup:not\(\[open\]\) > :not\(summary\),\s*\.kb__dir:not\(\[open\]\) > :not\(summary\) \{\s*display: none;/)
+      assert.match(overviewHtml, /\.kb__nav-toggle \{[^}]*background-color: var\(--in-raised\);[^}]*color: var\(--in-ink\);[^}]*border: 1px solid var\(--in-control-border\);/)
+      assert.match(overviewHtml, /@media \(max-width: 1080px\) \{[\s\S]*?\.kb__nav,\s*\.kb__comments \{[^}]*position: relative;[^}]*top: auto;[^}]*overflow: visible;/)
       assert.match(overviewHtml, /\.nav-link \{[^}]*min-height: 36px;/)
       assert.match(overviewHtml, /\.kb__link \{[^}]*min-height: 36px;/)
       assert.match(overviewHtml, /\.dev-drawer__toggle \{[^}]*min-height: 36px;/)

@@ -646,9 +646,16 @@ main[tabindex="-1"]:focus-visible {
   justify-content: space-between;
   min-height: 44px;
   padding: 0 12px;
+  background-color: var(--in-raised);
+  color: var(--in-ink);
+  border: 1px solid var(--in-control-border);
   font-family: var(--in-font-mono);
   font-size: 13px;
   text-align: left;
+}
+.kb__nav-toggle:hover {
+  background-color: var(--in-panel);
+  color: var(--in-ink);
 }
 .kb__nav.is-open .kb__nav-toggle {
   border-color: var(--in-accent-tone);
@@ -1389,21 +1396,30 @@ mark.kb-hl--flash {
 @media (max-width: 1080px) {
   .kb-shell {
     grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
+    gap: 12px;
   }
   .kb__nav,
   .kb__comments {
     position: relative;
+    top: auto;
     max-height: none;
+    overflow: visible;
   }
-  .kb__nav { padding: 10px 12px; }
+  .in-shell .in-panel.kb__nav,
+  .in-app-shell .in-panel.kb__nav,
+  .in-body .in-panel.kb__nav,
+  .kb__nav {
+    padding: 0;
+    background-color: transparent;
+  }
   .kb__nav-bar { display: block; }
   .kb__nav-panel { display: none; }
   .kb__nav.is-open .kb__nav-panel {
     display: block;
-    margin-top: 10px;
-    padding-top: 10px;
-    border-top: 1px solid var(--in-rule-subtle);
+    margin-top: 8px;
+    padding: 12px;
+    background-color: var(--in-panel);
+    border-radius: var(--in-r-md);
   }
   .setup-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1418,6 +1434,8 @@ mark.kb-hl--flash {
   body.in-app { padding: 8px; }
   .topbar { padding: 8px 12px; }
   .topbar__inner--collapsible {
+    position: relative;
+    z-index: 50;
     flex-direction: column;
     align-items: stretch;
     gap: 8px 10px;
@@ -1443,6 +1461,9 @@ mark.kb-hl--flash {
     align-items: center;
     justify-content: center;
   }
+  .topbar__inner--collapsible.is-open .topbar__toggle {
+    border-color: var(--in-accent-tone);
+  }
   .topbar__inner--collapsible .topbar__right {
     display: none;
     width: 100%;
@@ -1454,26 +1475,55 @@ mark.kb-hl--flash {
   }
   .topbar__inner--collapsible.is-open .topbar__right {
     display: flex;
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    left: auto;
+    width: min(240px, 100%);
+    z-index: 60;
+    padding: 6px;
+    gap: 2px;
+    background-color: var(--in-raised);
+    border: 1px solid var(--in-control-border);
+    border-radius: var(--in-r-md);
+    box-shadow: 0 10px 28px color-mix(in srgb, var(--in-inset) 78%, transparent);
   }
   .topbar__inner--collapsible .topbar__right .nav-link,
   .topbar__inner--collapsible .topbar__right .topbar-form,
   .topbar__inner--collapsible .topbar__right .nav-link--btn,
-  .topbar__inner--collapsible .topbar__right .toolkit-menu {
+  .topbar__inner--collapsible .topbar__right .toolkit-menu,
+  .topbar__inner--collapsible .topbar__right .in-fleet-feedback-btn {
     width: 100%;
     justify-content: flex-start;
+  }
+  .topbar__inner--collapsible.is-open .topbar__right .nav-link,
+  .topbar__inner--collapsible.is-open .topbar__right .in-fleet-feedback-btn {
+    color: var(--in-ink);
+  }
+  .topbar__inner--collapsible.is-open .topbar__right .nav-link:hover,
+  .topbar__inner--collapsible.is-open .topbar__right .nav-link:focus-visible,
+  .topbar__inner--collapsible.is-open .topbar__right .in-fleet-feedback-btn:hover,
+  .topbar__inner--collapsible.is-open .topbar__right .in-fleet-feedback-btn:focus-visible {
+    background-color: var(--in-panel);
+    color: var(--in-ink);
   }
   .topbar__inner--collapsible .topbar__right .toolkit-menu__list {
     position: relative;
     top: auto;
     right: auto;
-    margin-top: 6px;
+    margin-top: 4px;
     width: 100%;
     max-width: none;
+    background-color: var(--in-inset);
     box-shadow: none;
   }
   .in-body {
     padding: 12px 10px;
     gap: 14px;
+  }
+  .in-body.kb-shell {
+    padding: 10px;
+    gap: 10px;
   }
   .in-shell .in-panel,
   .in-app-shell .in-panel,
