@@ -4,7 +4,7 @@
     "auth": {
       "path": "vendor/auth",
       "repoUrl": "https://github.com/polytroper/auth.git",
-      "commit": "156605790b4d1b82ff621ce45ca8f1f99844624b"
+      "commit": "8d3d684a7c2f0900a636d4474835aab63c94b00f"
     },
     "dash": {
       "path": "vendor/dash",
