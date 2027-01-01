@@ -25,6 +25,15 @@ html[data-indium-app="spec"] {
 
 *, *::before, *::after { box-sizing: border-box; }
 
+.in-input,
+.in-select {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
 a { color: var(--in-select-ink); }
 a:hover { text-decoration: underline; }
 
@@ -417,11 +426,16 @@ main[tabindex="-1"]:focus-visible {
   overflow-wrap: anywhere;
 }
 .card__meta,
+.card__tools,
 .card__previews {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+.card__tools,
+.card__previews {
+  gap: 8px;
 }
 .tool-link,
 .dev-preview-link {
@@ -1160,7 +1174,7 @@ mark.kb-hl--flash {
   font-size: 13px;
   color: var(--in-faint);
 }
-.field { margin-bottom: 12px; }
+.field { margin-bottom: 12px; min-width: 0; }
 .field label {
   display: block;
   font-size: 12.5px;
@@ -1177,6 +1191,11 @@ mark.kb-hl--flash {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-height: 88px;
+}
+.repo-list .in-empty {
+  min-height: 88px;
+  justify-content: center;
 }
 .repo-item {
   width: 100%;

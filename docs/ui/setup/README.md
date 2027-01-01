@@ -25,6 +25,7 @@ Provide a focused, two-pane control surface for discovering local repositories, 
 - **2026-12-27:** Remove the redundant raw `/spec/` link from the topbar so navigation stays focused on `All projects` and `Base spec`.
 - **2026-12-29:** Switch onboarding tool installation copy to `spec.tools.lock.json` depth-1 checkouts and `--frozen` worktree hooks ([ADR-0013](../../decisions/0013-tool-lockfile-and-shared-bare-cache.md)).
 - **2026-12-29:** Rewrite Setup onto Indium `.in-tabs`, `.in-panel`, `.in-input` / `.in-select` / `.in-check`, cobalt `.in-btn--select` repo rows, `.in-diagram-slab` adapter snippets, and invariant `.in-btn--submit` submit button ([ADR-0014](../../decisions/0014-adopt-indium-fleet-design-system.md)).
+- **2027-01-01:** Enforce full-width `.in-input`/`.in-select` form controls (`display: block; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box`) and `.field { min-width: 0 }`, update `#setup-dir` placeholder copy to orientation-neutral `"Select a discovered repo or enter a path"`, and match `#repo-list`'s initial loading state to `.in-empty` with a reserved `88px` min-height to eliminate post-load CLS on stacked mobile viewports.
 
 ## Screenshots
 

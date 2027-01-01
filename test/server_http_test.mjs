@@ -913,12 +913,36 @@ test("fleet console wires audit, design, and auth chips as labeled clickable bri
         assert.match(html, /<span class="in-chip pill">palette<\/span>/)
         const cardMatches = [...html.matchAll(/<article class="in-panel card" data-project-card aria-labelledby="([^"]+)">([\s\S]*?)<\/article>/g)]
         assert.ok(cardMatches.length >= 2, `Expected multiple project cards, got ${cardMatches.length}`)
+        assert.match(html, /\.card__meta,\s*\.card__tools,\s*\.card__previews\s*\{\s*display:\s*flex;\s*flex-wrap:\s*wrap;/)
         const seenTitleIds = new Set()
         for (const [, labelledBy, body] of cardMatches) {
           assert.ok(!seenTitleIds.has(labelledBy), `Duplicate card title id: ${labelledBy}`)
           seenTitleIds.add(labelledBy)
           assert.match(body, new RegExp(`<h3 id="${labelledBy}" class="in-heading card__title">`))
           assert.match(body, new RegExp(`<a class="in-btn card__cta" href="[^"]+" aria-describedby="${labelledBy}">Open knowledgebase<\\/a>`))
+          const metaMatch = /<div class="card__meta">([\s\S]*?)<\/div>/.exec(body)
+          assert.ok(metaMatch, `${labelledBy} missing .card__meta`)
+          assert.doesNotMatch(metaMatch[1], /<a\b|tool-link/, `${labelledBy} .card__meta must contain only passive badges`)
+          const toolsMatch = /<div class="card__tools">([\s\S]*?)<\/div>/.exec(body)
+          if (labelledBy === "project-card-title-spec" || labelledBy === "project-card-title-custom-app") {
+            assert.ok(toolsMatch, `${labelledBy} missing .card__tools`)
+            assert.ok(metaMatch.index < toolsMatch.index, `${labelledBy} .card__meta must appear before .card__tools`)
+            assert.match(metaMatch[1], /<span class="in-chip in-chip--info pill--info pill">personal<\/span>/)
+            assert.match(metaMatch[1], /<span class="in-chip pill">spec<\/span>/)
+            if (labelledBy === "project-card-title-custom-app") {
+              assert.match(metaMatch[1], /<span class="in-chip pill">palette<\/span>/)
+            }
+            assert.match(toolsMatch[1], /data-tool-bridge="audit"/)
+            assert.match(toolsMatch[1], /data-tool-bridge="design"/)
+            if (labelledBy === "project-card-title-spec") {
+              assert.match(toolsMatch[1], /data-tool-bridge="auth"/)
+            }
+            assert.doesNotMatch(toolsMatch[1], /in-chip/, `${labelledBy} .card__tools must not contain passive .in-chip badges`)
+          } else if (labelledBy === "project-card-title-hc-app") {
+            assert.match(metaMatch[1], /<span class="in-chip in-chip--warn pill--custom pill">hackclub<\/span>/)
+            assert.match(metaMatch[1], /<span class="in-chip pill">spec<\/span>/)
+            assert.equal(toolsMatch, null, `${labelledBy} must omit empty .card__tools`)
+          }
         }
       }
     )
@@ -1135,6 +1159,15 @@ test("navigation is deduplicated, plumbing moves into collapsible dev drawers, p
       const setupHeader = /<header class="topbar in-topbar">([\s\S]*?)<\/header>/.exec(setupHtml)?.[1] || ""
       assert.doesNotMatch(setupHeader, /href="\/spec\/"/)
       assert.match(setupHtml, /class="in-btn in-btn--submit"/)
+      assert.ok(setupHtml.includes('placeholder="Select a discovered repo or enter a path"'))
+      assert.doesNotMatch(setupHtml, /on the left/i)
+      assert.ok(setupHtml.includes('<p class="in-empty empty-state">Loading repositories...</p>'))
+      const setupStyle = /<style>([\s\S]*?)<\/style>/.exec(setupHtml)?.[1] || ""
+      assert.match(
+        setupStyle,
+        /\.in-input,\s*\.in-select\s*\{[\s\S]*?width:\s*100%;[\s\S]*?box-sizing:\s*border-box;/
+      )
+      assert.match(setupStyle, /\.repo-list\s*\{[\s\S]*?min-height:\s*88px;/)
     }
   )
 

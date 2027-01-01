@@ -338,17 +338,23 @@ export function renderFleetHtml({
           usedCardTitleIds.add(cardTitleId)
           const ownerCls = p.ownership === "hackclub" ? "in-chip--warn pill--custom" : "in-chip--info pill--info"
           const toolLinks = p.toolLinks || resolveProjectToolLinks(p)
-          const toolsPills = (p.tools || [])
-            .map(t => {
-              const bridge = toolLinks[t]
-              if (bridge?.href) {
-                const extAttrs = bridge.external ? ' target="_blank" rel="noopener noreferrer"' : ""
-                const extIcon = bridge.external ? ' <span class="tool-link__icon" aria-hidden="true">↗</span>' : ""
-                return `<a class="in-btn in-btn--sm pill tool-link" data-tool-bridge="${escapeAttr(t)}" href="${escapeAttr(bridge.href)}"${extAttrs} aria-label="${escapeAttr(bridge.ariaLabel)}">${escapeHtml(t)}${extIcon}</a>`
-              }
-              return `<span class="in-chip pill">${escapeHtml(t)}</span>`
-            })
-            .join("")
+          const metaTagPills = []
+          const toolLinkPills = []
+          for (const t of p.tools || []) {
+            const bridge = toolLinks[t]
+            if (bridge?.href) {
+              const extAttrs = bridge.external ? ' target="_blank" rel="noopener noreferrer"' : ""
+              const extIcon = bridge.external ? ' <span class="tool-link__icon" aria-hidden="true">↗</span>' : ""
+              toolLinkPills.push(
+                `<a class="in-btn in-btn--sm pill tool-link" data-tool-bridge="${escapeAttr(t)}" href="${escapeAttr(bridge.href)}"${extAttrs} aria-label="${escapeAttr(bridge.ariaLabel)}">${escapeHtml(t)}${extIcon}</a>`
+              )
+            } else {
+              metaTagPills.push(`<span class="in-chip pill">${escapeHtml(t)}</span>`)
+            }
+          }
+          const toolLinksHtml = toolLinkPills.length
+            ? `<div class="card__tools">${toolLinkPills.join("")}</div>`
+            : ""
           const openBadge =
             p.openCommentsCount > 0
               ? `<span class="in-chip in-chip--warn pill pill--warn"><span class="in-signal-dot" aria-hidden="true"></span>${p.openCommentsCount} open</span>`
@@ -380,8 +386,9 @@ export function renderFleetHtml({
             <p class="in-muted card__desc">${escapeHtml(p.description || "Project knowledgebase and ADR index.")}</p>
             <div class="card__meta">
               <span class="in-chip ${ownerCls} pill">${escapeHtml(p.ownership)}</span>
-              ${toolsPills}
+              ${metaTagPills.join("")}
             </div>
+            ${toolLinksHtml}
             ${previewsHtml}
             <div class="card__links">
               <a class="in-btn card__cta" href="${escapeAttr(base)}" aria-describedby="${escapeAttr(cardTitleId)}">Open knowledgebase</a>
@@ -812,7 +819,7 @@ export function renderSetupHtml({
       <div id="panel-discover">
         <h2 class="in-heading">Discovered repositories</h2>
         <div id="repo-list" class="repo-list">
-          <p class="in-muted kb__comments-empty">Loading repositories...</p>
+          <p class="in-empty empty-state">Loading repositories...</p>
         </div>
       </div>
 
@@ -832,7 +839,7 @@ export function renderSetupHtml({
         </div>
         <div class="field">
           <label for="setup-dir">Repository path</label>
-          <input id="setup-dir" class="in-input input" type="text" placeholder="Select a repo on the left (or switch to Create new project)">
+          <input id="setup-dir" class="in-input input" type="text" placeholder="Select a discovered repo or enter a path">
         </div>
         <div class="field">
           <label for="setup-slug">URL slug</label>
